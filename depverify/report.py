@@ -59,26 +59,35 @@ def _rows(result: RunResult):
 
 _COMPARE_SHEET = "상각비비교"
 _COMPARE_HEADERS = ["판정", "자산코드", "자산명", "계정과목", "취득", "상각방법", "내용연수", "취득원가",
-                    "회사 계상 상각비 (대장)", "재계산 상각비", "차이 (회사 − 재계산)", "과대/과소"]
+                    "회사 계상 상각비 (대장)", "재계산 상각비", "차이 (회사 − 재계산)", "상각비 과대/과소",
+                    "회사 상각누계액 (대장)", "재계산 상각누계액", "누계액 차이 (회사 − 재계산)",
+                    "회사 장부가액 (대장)", "재계산 장부가액", "장부가액 차이 (회사 − 재계산)"]
+_COMPARE_AMOUNT_COLS = (8, 9, 10, 12, 13, 14, 15, 16, 17)        # 0부터 — 합계·숫자 서식 대상
 
 
 def _compare_rows(result: RunResult):
-    """자산별 당기 상각비 — 회사가 대장에 계상한 금액 vs 이 도구가 다시 계산한 금액.
+    """자산별 당기 상각비·상각누계액·장부가액 — 회사가 대장에 적은 금액 vs 이 도구가 다시 계산한 금액.
 
-    재계산 금액 = 대장 금액 + Δ당기상각(Δ = 재계산 − 대장). 검증불능은 재계산을 하지 못한 자산이라
+    재계산 금액 = 대장 금액 + Δ(Δ = 재계산 − 대장). 검증불능은 재계산을 하지 못한 자산이라
     재계산·차이 칸을 비운다 — 0으로 채우면 '차이 없음'으로 읽힌다.
+    누계액·장부가액은 **대장의 표시 방식 그대로** 비교한다(판정과 같은 기준): 무형자산은 누계 칸에
+    당기분만, 전부 양도한 자산은 장부가 0.
     """
     items = sorted(result.items, key=lambda it: _STATUS_ORDER.get(it[1].status, 9))
     for a, v in items:
-        company = a.get("exp_dep")
-        recalculated = None if (v.status == "검증불능" or company is None) else company + v.d_dep
-        diff = None if recalculated is None else company - recalculated
+        def pair(key, d):
+            company = a.get(key)
+            if v.status == "검증불능" or company is None:
+                return [company, None, None]
+            return [company, company + d, -d]
+        dep, acc, book = pair("exp_dep", v.d_dep), pair("exp_acc", v.d_acc), pair("exp_bk", v.d_bk)
+        diff = dep[2]
         yield [
             v.status, a.get("asset_code", ""), a.get("asset_name", ""), a.get("account", ""),
             f"{a['acq_y']}-{a['acq_m']:02d}" if "acq_y" in a else "",
             a.get("method", ""), a.get("life", ""), a.get("cost", ""),
-            company, recalculated, diff,
-            "" if not diff else ("과대" if diff > 0 else "과소"),
+            *dep, "" if not diff else ("과대" if diff > 0 else "과소"),
+            *acc, *book,
         ]
 
 
@@ -93,21 +102,26 @@ def _write_compare_sheet(wb, result: RunResult) -> None:
     done = [r for r in rows if r[9] is not None]
     skipped = [r for r in rows if r[9] is None]
     ws.append([])
-    ws.append([f"합계 — 대조한 자산 {len(done)}건", *[""] * 7,
-               sum(r[8] for r in done), sum(r[9] for r in done), sum(r[10] for r in done)])
+    def total_row(label, rows_, cols):
+        line = [label] + [""] * (len(_COMPARE_HEADERS) - 1)
+        for i in cols:
+            vals = [r[i] for r in rows_]
+            line[i] = sum(vals) if all(x is not None for x in vals) else ""
+        return line
+    ws.append(total_row(f"합계 — 대조한 자산 {len(done)}건", done, _COMPARE_AMOUNT_COLS))
     ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
     if skipped:
-        known = [r[8] for r in skipped if r[8] is not None]
-        ws.append([f"검증불능 {len(skipped)}건 — 재계산하지 못함 (위 합계에 없음)", *[""] * 7,
-                   sum(known) if len(known) == len(skipped) else ""])
+        ws.append(total_row(f"검증불능 {len(skipped)}건 — 재계산하지 못함 (위 합계에 없음)", skipped, (8, 12, 15)))
     ws.append([])
-    ws.append(["차이 = 회사 계상 상각비 − 재계산 상각비. 양수(과대)는 회사가 더 많이, 음수(과소)는 더 적게 계상한 것입니다."])
+    ws.append(["차이 = 회사(대장) 금액 − 재계산 금액. 상각비 차이가 양수(과대)면 회사가 더 많이, 음수(과소)면 더 적게 계상한 것입니다."])
+    ws.append(["상각누계액·장부가액은 대장의 표시 방식 그대로 비교합니다 — 무형자산은 누계 칸에 당기 상각분만 적히고, 전부 양도한 자산은 장부가액이 0입니다."])
     ws.append(["재계산 상각비는 법인세법 [별표 4] 상각률로 이 도구가 다시 계산한 당기 상각비입니다 — 세무조정·K-IFRS 금액이 아닙니다."])
-    for col in "HIJK":
+    for col in "HIJKMNOPQR":
         for cell in ws[col][1:]:
             cell.number_format = "#,##0"
     for w, c in (("A", 10), ("B", 12), ("C", 30), ("D", 14), ("E", 10), ("F", 10), ("G", 9),
-                 ("H", 16), ("I", 22), ("J", 16), ("K", 20), ("L", 10)):
+                 ("H", 16), ("I", 22), ("J", 16), ("K", 20), ("L", 16),
+                 ("M", 22), ("N", 18), ("O", 24), ("P", 20), ("Q", 18), ("R", 26)):
         ws.column_dimensions[w].width = c
     ws.freeze_panes = "A2"
 

@@ -176,6 +176,10 @@ def test_report_workbook_carries_the_plain_explanation(tmp_path):
     assert rows[2][0] == "일치" and not rows[2][1]
 
 
+def by_name(rows, name):
+    return next(r for r in rows if r[2] == name)
+
+
 def test_comparison_sheet_lists_company_vs_recalculated_depreciation(tmp_path):
     """「상각비비교」 시트 — 자산별 회사 계상 상각비 vs 재계산 상각비. 검증불능은 0이 아니라 빈칸."""
     from openpyxl import load_workbook
@@ -186,7 +190,14 @@ def test_comparison_sheet_lists_company_vs_recalculated_depreciation(tmp_path):
     wb = load_workbook(out)
     assert wb.sheetnames[:2] == ["자산별", "상각비비교"]
     rows = list(wb["상각비비교"].iter_rows(values_only=True))
-    assert rows[0][8:12] == ("회사 계상 상각비 (대장)", "재계산 상각비", "차이 (회사 − 재계산)", "과대/과소")
+    assert rows[0][8:12] == ("회사 계상 상각비 (대장)", "재계산 상각비", "차이 (회사 − 재계산)", "상각비 과대/과소")
+    assert rows[0][12:18] == ("회사 상각누계액 (대장)", "재계산 상각누계액", "누계액 차이 (회사 − 재계산)",
+                              "회사 장부가액 (대장)", "재계산 장부가액", "장부가액 차이 (회사 − 재계산)")
+    # 책상: 대장 누계 7,200,000 / 장부 4,800,000은 맞고 당기만 100,000 과대
+    assert by_name(rows, "책상")[12:18] == (7_200_000, 7_200_000, 0, 4_800_000, 4_800_000, 0)
+    # 선반: 당기 1원 과소 → 누계 1원 과소, 장부가 1원 과대
+    assert by_name(rows, "선반")[12:18] == (599_999, 600_000, -1, 1_800_001, 1_800_000, 1)
+    assert by_name(rows, "서버")[12:18] == (3_500_000, None, None, 0, None, None)
     by = {r[2]: r for r in rows[1:] if r[2]}
     assert by["책상"][8:12] == (2_500_000, 2_400_000, 100_000, "과대")
     assert by["선반"][8:12] == (599_999, 600_000, -1, "과소")
@@ -194,8 +205,9 @@ def test_comparison_sheet_lists_company_vs_recalculated_depreciation(tmp_path):
     assert by["서버"][8:12] == (500_000, None, None, None)              # 재계산 못 함 — 0으로 채우지 않는다
     total = next(r for r in rows if r[0] and str(r[0]).startswith("합계"))
     assert total[0] == "합계 — 대조한 자산 3건" and total[8:11] == (3_699_999, 3_600_000, 99_999)
+    assert total[12:18] == (8_399_999, 8_400_000, -1, 8_400_001, 8_400_000, 1)
     skipped = next(r for r in rows if r[0] and str(r[0]).startswith("검증불능 1건"))
-    assert skipped[8] == 500_000
+    assert (skipped[8], skipped[12], skipped[15]) == (500_000, 3_500_000, 0)
     # 자산별 시트의 검증불능 행에도 대장 금액이 실린다
     a = {r[4]: r for r in wb["자산별"].iter_rows(values_only=True)}
     assert a["서버"][14] == 500_000

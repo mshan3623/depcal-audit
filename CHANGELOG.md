@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.11.3] - 2026-11-25
+
+### Added
+- 「상각비비교」 시트에 상각누계액·장부가액 비교(회사 · 재계산 · 차이)와 합계를 더했다. 대장의 표시 방식 그대로
+  비교한다(무형은 누계 칸에 당기분, 전부 양도는 장부가 0 — 판정과 같은 기준). 판정·계산값 불변. pytest **3,757**.
+
 ## [3.11.2] - 2026-11-25
 
 ### Added
