@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 외부로 나가는 요청을 브라우저가 막는다 — "파일이 PC 밖으로 나가지 않는다"를 문구가 아니라 설정으로 보장 -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>고정자산관리대장 감가상각 검증</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>고정자산관리대장 감가상각 검증</h1>
+  <p class="lead">더존 고정자산관리대장(엑셀)을 올리면 자산마다 감가상각비를 다시 계산해 대장 금액과 원 단위로 대조합니다.</p>
+  <p class="privacy"><strong>대장 파일은 이 PC 밖으로 나가지 않습니다.</strong> 계산은 전부 이 브라우저 안에서 이루어지고, 어디에도 전송·저장되지 않습니다.</p>
+</header>
+
+<main>
+  <section id="step-file" aria-labelledby="h-file">
+    <h2 id="h-file">1. 대장 파일</h2>
+    <div id="drop" tabindex="0" role="button" aria-describedby="drop-hint">
+      <p class="drop-main">여기에 엑셀 파일(.xlsx)을 끌어다 놓거나 눌러서 고르세요</p>
+      <p id="drop-hint" class="hint">더존 「고정자산관리대장」을 엑셀로 내려받은 파일 그대로</p>
+      <input id="file" type="file" accept=".xlsx" hidden>
+    </div>
+    <p class="hint">처음이라면 <button id="sample" type="button" class="link">샘플 대장으로 먼저 해 보기</button></p>
+    <p id="engine" class="status" role="status">계산 엔진을 불러오는 중입니다…</p>
+    <p id="file-error" class="error" role="alert" hidden></p>
+    <form id="mapping" hidden>
+      <h3>열 맞추기</h3>
+      <p class="hint">대장의 열 이름이 표준과 달라 찾지 못한 항목입니다. 각 항목에 해당하는 열을 골라 주세요.</p>
+      <div id="mapping-rows"></div>
+      <button type="submit" class="primary">이 열로 계속</button>
+    </form>
+  </section>
+
+  <section id="step-options" aria-labelledby="h-opt" hidden>
+    <h2 id="h-opt">2. 확인할 내용</h2>
+    <p id="file-name" class="picked"></p>
+    <form id="options">
+      <label>회계연도
+        <input id="fy" type="number" min="1990" max="2100" step="1" required inputmode="numeric">
+        <span class="hint" id="fy-hint"></span>
+      </label>
+      <label>결산월
+        <select id="fye"></select>
+      </label>
+      <label id="sheet-row">시트
+        <select id="sheet"></select>
+        <span class="hint" id="sheet-hint"></span>
+      </label>
+      <button id="run" type="submit" class="primary">검증하기</button>
+      <details id="more">
+        <summary>추가 설정 (허용차 · 합병 승계자산)</summary>
+        <div class="more-grid">
+          <label>허용차 (원)
+            <input id="tolerance" type="number" min="0" step="1" value="0" inputmode="numeric">
+            <span class="hint">0이면 원 단위까지 같아야 일치입니다. 범위 안 차이도 '일치'가 아니라 '허용차'로 따로 표시합니다</span>
+          </label>
+          <label>합병 등기월
+            <input id="merger-month" type="month">
+            <span class="hint">합병으로 넘겨받은 자산이 있을 때만 — 등기월 다음 달부터 상각한 것으로 대조합니다</span>
+          </label>
+          <label>승계자산 자산명 앞머리
+            <input id="merger-prefix" type="text" placeholder="예: (소멸법인)">
+            <span class="hint">자산명이 이 글자로 시작하는 행만 승계자산으로 봅니다</span>
+          </label>
+        </div>
+      </details>
+    </form>
+    <p id="run-status" class="status" role="status" hidden></p>
+    <p id="run-error" class="error" role="alert" hidden></p>
+  </section>
+
+  <section id="result" aria-labelledby="h-res" hidden>
+    <h2 id="h-res">3. 결과</h2>
+    <p id="verdict" class="verdict"></p>
+    <p id="control" class="control"></p>
+    <ul id="counts" class="counts"></ul>
+    <p><button id="download" type="button" class="primary">보고서 내려받기 (엑셀)</button></p>
+    <div id="exceptions"></div>
+    <details id="all-rows"><summary>전체 자산 보기</summary><div id="all-table"></div></details>
+    <div id="compliance"></div>
+    <details><summary>이 결과가 어떻게 나왔는지 (재현 정보)</summary><dl id="meta"></dl></details>
+    <details open><summary>용도와 한계</summary><ul id="disclaimer"></ul></details>
+  </section>
+</main>
+
+<footer><p id="build"></p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

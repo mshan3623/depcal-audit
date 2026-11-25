@@ -11,9 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 3.14는 브라우저판(Pyodide)이 쓰는 버전이다 — 화면에서 도는 엔진을 CI가 같은 버전으로 돌린다.
         # requires-python = ">=3.9" 의 하한·주 사용 버전·최신을 실제로 돌린다. 3.12만 돌리던 때
         # 3.11+ 전용 문법이 들어와 3.9·3.10에서 수집이 깨져도 몰랐다(평가 2026-11-10 P4).
-        python-version: ["3.12", "3.13"]
+        python-version: ["3.12", "3.13", "3.14"]
         os: [ubuntu-latest]
         include:
           # 3.9는 ubuntu-latest(26.04) 러너에 빌드가 없다 — 하한 검증만 24.04에서 돌린다.
@@ -51,3 +52,23 @@ jobs:
 
       - name: depverify 스모크 (CLI 엔드투엔드)
         run: python ci/smoke_depverify.py
+
+  webapp:
+    # 브라우저판 — 빌드한 정적 사이트를 실제 브라우저로 열어 판정이 명령줄과 같은지, 사이트 밖 요청이 없는지 본다.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 설치
+        run: pip install -e ".[test]" playwright && playwright install --with-deps chromium
+      - name: 빌드 (dist/webapp)
+        run: python ci/build_webapp.py
+      - name: 브라우저 종단 시험
+        run: pytest -q tests_vector/test_webapp_browser.py

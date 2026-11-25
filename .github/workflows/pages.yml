@@ -1,0 +1,44 @@
+name: Pages
+
+# 브라우저판 게시 — main에 올라온 코드로 정적 사이트를 빌드해 GitHub Pages에 올린다.
+# 사이트에는 서버가 없다. 계산 엔진(이 저장소의 wheel)이 방문자의 브라우저 안에서 돈다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 설치
+        run: pip install -e ".[test]" playwright && playwright install --with-deps chromium
+      - name: 빌드 (dist/webapp)
+        run: python ci/build_webapp.py
+      - name: 브라우저 종단 시험 — 통과한 것만 게시한다
+        run: pytest -q tests_vector/test_webapp_browser.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/webapp
+      - id: deployment
+        uses: actions/deploy-pages@v4

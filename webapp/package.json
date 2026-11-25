@@ -1,0 +1,9 @@
+{
+  "name": "depverify-webapp",
+  "private": true,
+  "description": "브라우저판 빌드용 — Pyodide 런타임을 버전 고정해 받아 온다",
+  "type": "module",
+  "dependencies": {
+    "pyodide": "314.0.8"
+  }
+}

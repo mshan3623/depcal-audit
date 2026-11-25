@@ -320,7 +320,8 @@ def other_ledger_sheets(path: str, sheet=0, mapping: Optional[dict] = None) -> L
     with pd.ExcelFile(path) as xl:
         chosen = xl.sheet_names[sheet] if isinstance(sheet, int) else sheet
         return [n for n in xl.sheet_names if n != chosen
-                and all(cols[k] in xl.parse(n, nrows=0).columns for k in REQUIRED_COLUMNS)]
+                and all(cols[k] in pd.read_excel(xl, sheet_name=n, nrows=0).columns
+                        for k in REQUIRED_COLUMNS)]
 
 
 class ControlTotal:

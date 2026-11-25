@@ -38,6 +38,10 @@ def source_revision() -> str:
     아니므로, 그것 때문에 dirty가 붙으면 모든 보고서에 상시 경고가 찍혀 진짜 경고를
     가린다(감사 G17 — 실제로 `inbox/`·`projects/` 때문에 발화 중이었다).
     """
+    # 브라우저판에는 git이 없다 — 빌드할 때 박아 둔 리비전을 쓴다(없으면 아래에서 '미상').
+    baked = os.environ.get("DEPVERIFY_SOURCE_REVISION")
+    if baked:
+        return baked
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
         rev = subprocess.run(["git", "-C", repo, "rev-parse", "--short", "HEAD"],

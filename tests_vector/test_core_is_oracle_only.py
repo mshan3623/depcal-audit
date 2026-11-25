@@ -40,7 +40,7 @@ _RUNTIME_MODULES = [
     "vcore/separate_asset.py", "vcore/__init__.py",
     "depverify/__init__.py", "depverify/__main__.py", "depverify/reader.py",
     "depverify/report.py", "depverify/verdict.py", "depverify/provenance.py",
-    "depverify/compliance.py",
+    "depverify/compliance.py", "depverify/api.py", "depverify/explain.py",
 ]
 
 
