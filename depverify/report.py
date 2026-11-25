@@ -57,6 +57,61 @@ def _rows(result: RunResult):
         ]
 
 
+_COMPARE_SHEET = "상각비비교"
+_COMPARE_HEADERS = ["판정", "자산코드", "자산명", "계정과목", "취득", "상각방법", "내용연수", "취득원가",
+                    "회사 계상 상각비 (대장)", "재계산 상각비", "차이 (회사 − 재계산)", "과대/과소"]
+
+
+def _compare_rows(result: RunResult):
+    """자산별 당기 상각비 — 회사가 대장에 계상한 금액 vs 이 도구가 다시 계산한 금액.
+
+    재계산 금액 = 대장 금액 + Δ당기상각(Δ = 재계산 − 대장). 검증불능은 재계산을 하지 못한 자산이라
+    재계산·차이 칸을 비운다 — 0으로 채우면 '차이 없음'으로 읽힌다.
+    """
+    items = sorted(result.items, key=lambda it: _STATUS_ORDER.get(it[1].status, 9))
+    for a, v in items:
+        company = a.get("exp_dep")
+        recalculated = None if (v.status == "검증불능" or company is None) else company + v.d_dep
+        diff = None if recalculated is None else company - recalculated
+        yield [
+            v.status, a.get("asset_code", ""), a.get("asset_name", ""), a.get("account", ""),
+            f"{a['acq_y']}-{a['acq_m']:02d}" if "acq_y" in a else "",
+            a.get("method", ""), a.get("life", ""), a.get("cost", ""),
+            company, recalculated, diff,
+            "" if not diff else ("과대" if diff > 0 else "과소"),
+        ]
+
+
+def _write_compare_sheet(wb, result: RunResult) -> None:
+    ws = wb.create_sheet(_COMPARE_SHEET)
+    ws.append(_COMPARE_HEADERS)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    rows = list(_compare_rows(result))
+    for row in rows:
+        ws.append(row)
+    done = [r for r in rows if r[9] is not None]
+    skipped = [r for r in rows if r[9] is None]
+    ws.append([])
+    ws.append([f"합계 — 대조한 자산 {len(done)}건", *[""] * 7,
+               sum(r[8] for r in done), sum(r[9] for r in done), sum(r[10] for r in done)])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
+    if skipped:
+        known = [r[8] for r in skipped if r[8] is not None]
+        ws.append([f"검증불능 {len(skipped)}건 — 재계산하지 못함 (위 합계에 없음)", *[""] * 7,
+                   sum(known) if len(known) == len(skipped) else ""])
+    ws.append([])
+    ws.append(["차이 = 회사 계상 상각비 − 재계산 상각비. 양수(과대)는 회사가 더 많이, 음수(과소)는 더 적게 계상한 것입니다."])
+    ws.append(["재계산 상각비는 법인세법 [별표 4] 상각률로 이 도구가 다시 계산한 당기 상각비입니다 — 세무조정·K-IFRS 금액이 아닙니다."])
+    for col in "HIJK":
+        for cell in ws[col][1:]:
+            cell.number_format = "#,##0"
+    for w, c in (("A", 10), ("B", 12), ("C", 30), ("D", 14), ("E", 10), ("F", 10), ("G", 9),
+                 ("H", 16), ("I", 22), ("J", 16), ("K", 20), ("L", 10)):
+        ws.column_dimensions[w].width = c
+    ws.freeze_panes = "A2"
+
+
 def summary_text(result: RunResult, fy: int, meta: Optional[dict] = None,
                  control: Optional[ControlTotal] = None) -> str:
     c = result.counts()
@@ -120,6 +175,8 @@ def write_xlsx(result: RunResult, fy: int, out_path: str,
     ws.column_dimensions["C"].width = 40
     for cell in ws["B"][1:]:
         cell.alignment = Alignment(wrap_text=True, vertical="top")
+
+    _write_compare_sheet(wb, result)
 
     c = result.counts()
     ws2 = wb.create_sheet("요약")

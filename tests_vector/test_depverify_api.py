@@ -174,3 +174,28 @@ def test_report_workbook_carries_the_plain_explanation(tmp_path):
     assert rows[0][:3] == ("판정", "설명", "사유/비고")
     assert rows[1][0] == "차이" and "당기 상각비가 다시 계산한 값보다 100,000원 많습니다" in rows[1][1]
     assert rows[2][0] == "일치" and not rows[2][1]
+
+
+def test_comparison_sheet_lists_company_vs_recalculated_depreciation(tmp_path):
+    """「상각비비교」 시트 — 자산별 회사 계상 상각비 vs 재계산 상각비. 검증불능은 0이 아니라 빈칸."""
+    from openpyxl import load_workbook
+    over = ROWS[0][:9] + [2500000] + ROWS[0][10:]                      # 책상: 100,000 과대
+    under = ["비품", "A-003", "선반", "2024-07-01", 0, 0, 2400000, 2, "정액법", 599999, 599999, 1800001, "미상각분", None]
+    scrap = ["비품", "A-004", "서버", "2021-01-01", 5000000, 3000000, 0, 5, "정액법", 500000, 3500000, 0, "폐기자산", "2024-06-30"]
+    out = api.run(_book(tmp_path, [over, ROWS[1], under, scrap]), 2024).write_report(str(tmp_path / "r.xlsx"))
+    wb = load_workbook(out)
+    assert wb.sheetnames[:2] == ["자산별", "상각비비교"]
+    rows = list(wb["상각비비교"].iter_rows(values_only=True))
+    assert rows[0][8:12] == ("회사 계상 상각비 (대장)", "재계산 상각비", "차이 (회사 − 재계산)", "과대/과소")
+    by = {r[2]: r for r in rows[1:] if r[2]}
+    assert by["책상"][8:12] == (2_500_000, 2_400_000, 100_000, "과대")
+    assert by["선반"][8:12] == (599_999, 600_000, -1, "과소")
+    assert by["의자"][8:12] == (600_000, 600_000, 0, None)
+    assert by["서버"][8:12] == (500_000, None, None, None)              # 재계산 못 함 — 0으로 채우지 않는다
+    total = next(r for r in rows if r[0] and str(r[0]).startswith("합계"))
+    assert total[0] == "합계 — 대조한 자산 3건" and total[8:11] == (3_699_999, 3_600_000, 99_999)
+    skipped = next(r for r in rows if r[0] and str(r[0]).startswith("검증불능 1건"))
+    assert skipped[8] == 500_000
+    # 자산별 시트의 검증불능 행에도 대장 금액이 실린다
+    a = {r[4]: r for r in wb["자산별"].iter_rows(values_only=True)}
+    assert a["서버"][14] == 500_000

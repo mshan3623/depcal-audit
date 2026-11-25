@@ -74,7 +74,10 @@ def test_report_download_is_a_workbook(page, tmp_path):
     import openpyxl
     assert d.value.suggested_filename == "샘플대장_20241231_검증보고서.xlsx"
     wb = openpyxl.load_workbook(path)
-    assert wb.sheetnames == ["자산별", "요약", "적법성점검", "고지"]
+    assert wb.sheetnames == ["자산별", "상각비비교", "요약", "적법성점검", "고지"]
+    cmp_rows = {r[2]: r for r in wb["상각비비교"].iter_rows(values_only=True) if r[2]}
+    assert cmp_rows["복합기"][8:12] == (1_300_000, 1_200_000, 100_000, "과대")
+    assert cmp_rows["서버"][8:11] == (500_000, None, None)
     rows = list(wb["자산별"].iter_rows(values_only=True))
     assert rows[0][:3] == ("판정", "설명", "사유/비고")
     by_name = {r[4]: r[1] for r in rows[1:]}                 # 자산명 → 설명

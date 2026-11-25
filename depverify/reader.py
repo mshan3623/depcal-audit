@@ -530,6 +530,8 @@ def read_ledger(path: str, fy: int, fye: int = 12,
         if a is not None:
             assets.append(a)
         else:
+            if amounts is not None:        # 판정은 못 해도 대장이 적은 금액은 보고서에 그대로 싣는다
+                bad[0].update(amounts)
             unreadable.append(bad)
     return assets, unreadable, structural, ControlTotal(control, sums, rows_summed, rows_unsummed,
                                                         unparsed_label)
