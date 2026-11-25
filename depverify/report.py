@@ -1,4 +1,4 @@
-"""검증 결과 보고서 — 요약 텍스트(stdout) + Excel(자산별/요약 2시트).
+"""검증 결과 보고서 — 요약 텍스트(stdout) + Excel(자산별·요약·적법성점검·고지).
 
 보고서 원칙: 검증불능·차이를 앞세워 감사인이 예외부터 보게 한다.
 숫자는 원단위 그대로(반올림·축약 없음).
@@ -6,10 +6,11 @@
 from typing import Optional
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 
 from asset_schedule_generator import neutralize_formulas
 from depverify.compliance import unchecked_note
+from depverify.explain import explain
 from depverify.reader import ControlTotal
 from depverify.verdict import RunResult
 
@@ -31,7 +32,7 @@ DISCLAIMER = [
 
 _STATUS_ORDER = {"검증불능": 0, "차이": 1, "허용차": 2, "일치": 3}
 
-_HEADERS = ["판정", "사유/비고", "자산코드", "자산명", "취득", "양도",
+_HEADERS = ["판정", "설명", "사유/비고", "자산코드", "자산명", "취득", "양도",
             "상각방법", "무형", "취득원가", "내용연수",
             "Δ당기상각", "Δ누계", "Δ장부가",
             "시스템 당기상각", "시스템 누계", "시스템 장부가"]
@@ -42,7 +43,10 @@ def _rows(result: RunResult):
                    key=lambda it: _STATUS_ORDER.get(it[1].status, 9))
     for a, v in items:
         yield [
-            v.status, v.reason or v.note,
+            v.status,
+            # 사유 코드만으로는 조서를 읽는 사람이 뜻을 알기 어렵다 — 무슨 뜻이고 무엇을 확인할지를 옆에 적는다
+            explain(v.status, v.reason, v.d_dep, v.d_acc, v.d_bk),
+            v.reason or v.note,
             a.get("asset_code", ""), a.get("asset_name", ""),
             f"{a['acq_y']}-{a['acq_m']:02d}" if "acq_y" in a else "",
             f"{a['disp_y']}-{a['disp_m']:02d}" if a.get("disposed") else "",
@@ -112,6 +116,10 @@ def write_xlsx(result: RunResult, fy: int, out_path: str,
         cell.font = Font(bold=True)
     for row in _rows(result):
         ws.append(row)
+    ws.column_dimensions["B"].width = 70          # 설명 — 문장이라 넓게, 줄바꿈
+    ws.column_dimensions["C"].width = 40
+    for cell in ws["B"][1:]:
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
 
     c = result.counts()
     ws2 = wb.create_sheet("요약")

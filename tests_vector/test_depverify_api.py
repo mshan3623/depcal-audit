@@ -64,7 +64,7 @@ def test_to_dict_is_json_and_has_no_command_line_terms(tmp_path):
     reasons = [row["사유/비고"] for row in d["rows"] if row["판정"] == "검증불능"]
     assert any("회계연도·결산월 확인" in r for r in reasons)
     assert d["ok"] is False and d["counts"]["검증불능"] >= 1 and d["merger_count"] == 1
-    assert set(d["rows"][0]) == set(d["headers"]) | {"설명"}
+    assert set(d["rows"][0]) == set(d["headers"]) and "설명" in d["headers"]
 
 
 def test_inspect_lists_sheets_and_missing_columns(tmp_path):
@@ -163,3 +163,14 @@ def test_renamed_column_is_matched_from_the_screen_and_recorded(tmp_path):
     assert json.loads(api.inspect_json(path, mapping))["value"]["sheets"][0]["is_ledger"]
     out = json.loads(api.run_json(path, str(tmp_path / "r.xlsx"), 2024, mapping_json=mapping))["value"]
     assert out["counts"]["일치"] == 2 and out["meta"]["컬럼 매핑"] == "화면 지정: 취득일자 ← 취득일"
+
+
+def test_report_workbook_carries_the_plain_explanation(tmp_path):
+    """조서에 붙는 것은 엑셀이다 — 화면에만 있던 쉬운 설명이 자산별 시트에도 들어간다."""
+    from openpyxl import load_workbook
+    bad = [ROWS[0][:9] + [2500000] + ROWS[0][10:], ROWS[1]]
+    out = api.run(_book(tmp_path, bad), 2024).write_report(str(tmp_path / "r.xlsx"))
+    rows = list(load_workbook(out)["자산별"].iter_rows(values_only=True))
+    assert rows[0][:3] == ("판정", "설명", "사유/비고")
+    assert rows[1][0] == "차이" and "당기 상각비가 다시 계산한 값보다 100,000원 많습니다" in rows[1][1]
+    assert rows[2][0] == "일치" and not rows[2][1]

@@ -73,7 +73,13 @@ def test_report_download_is_a_workbook(page, tmp_path):
     d.value.save_as(path)
     import openpyxl
     assert d.value.suggested_filename == "샘플대장_20241231_검증보고서.xlsx"
-    assert openpyxl.load_workbook(path).sheetnames == ["자산별", "요약", "적법성점검", "고지"]
+    wb = openpyxl.load_workbook(path)
+    assert wb.sheetnames == ["자산별", "요약", "적법성점검", "고지"]
+    rows = list(wb["자산별"].iter_rows(values_only=True))
+    assert rows[0][:3] == ("판정", "설명", "사유/비고")
+    by_name = {r[4]: r[1] for r in rows[1:]}                 # 자산명 → 설명
+    assert "당기 상각비가 다시 계산한 값보다 100,000원 많습니다" in by_name["복합기"]
+    assert "직접 확인하세요" in by_name["서버"] and by_name["책상"] in (None, "")
 
 
 def test_uploaded_file_and_wrong_year(page, tmp_path):

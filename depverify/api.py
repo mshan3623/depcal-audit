@@ -16,7 +16,6 @@ from typing import List, Optional, Tuple
 import pandas as pd
 
 from depverify.compliance import check_vehicles, summary_lines
-from depverify.explain import explain
 from depverify.provenance import collect
 from depverify.reader import (DOUZONE_COLUMNS, REQUIRED_COLUMNS, ControlTotal, other_ledger_sheets,
                               read_ledger, tag_merger_succession)
@@ -135,8 +134,7 @@ class Run:
                         "ledger": c.ledger, "summed": c.summed, "deltas": c.deltas,
                         "rows_summed": c.rows_summed, "rows_unsummed": c.rows_unsummed},
             "headers": _HEADERS,
-            "rows": [{**r, "설명": explain(r["판정"], r["사유/비고"], r["Δ당기상각"], r["Δ누계"], r["Δ장부가"])}
-                     for r in (dict(zip(_HEADERS, row)) for row in _rows(self.result))],
+            "rows": [dict(zip(_HEADERS, row)) for row in _rows(self.result)],
             "summary": self.summary(),
             "compliance": {"lines": self.compliance_lines(),
                            "findings": [asdict(f) for f in self.findings]},

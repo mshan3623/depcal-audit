@@ -170,7 +170,7 @@ function render(v) {
   const ex = $("exceptions"); ex.replaceChildren();
   if (exceptions.length) {
     const h = document.createElement("h3"); h.textContent = `확인이 필요한 자산 ${exceptions.length}건`;
-    const cols = ["판정", "자산명", "설명", ...v.headers.filter((x) => !["판정", "자산명", "사유/비고"].includes(x)), "사유/비고"];
+    const cols = ["판정", "자산명", "설명", ...v.headers.filter((x) => !["판정", "자산명", "설명", "사유/비고"].includes(x)), "사유/비고"];
     ex.append(h, table(cols, exceptions));
   }
   $("all-table").replaceChildren(table(v.headers, v.rows));
