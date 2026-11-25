@@ -649,7 +649,7 @@ def test_capex_after_disposal_is_rejected():
     )
     ok, message = asset.validate()
     assert not ok
-    assert "처분일자보다 이후일 수 없습니다" in message
+    assert "처분일자보다 앞서야 합니다" in message
 
 
 def test_numeric_straight_line_basic_monthly_and_terminal_values():

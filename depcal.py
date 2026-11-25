@@ -299,7 +299,8 @@ def collect_asset_info():
                 print(f"\n[참고] 원래 취득원가: {acquisition_cost:,}원")
                 print("[참고] 원래 취득원가 대비 처분비율을 입력해주세요 (예: 60)")
                 if has_increase:
-                    print("[참고] 주의: 자본적지출이 있어도 비율은 원래 취득원가 기준입니다")
+                    print(f"[참고] 주의: 입력 비율은 원래 취득원가로 금액을 환산하는 데만 쓰입니다. 상각 계산은 그 금액을 "
+                          f"통합 취득원가({acquisition_cost + increase_amount:,}원 = 취득원가 + 자본적지출) 대비로 안분합니다")
                 disposal_ratio = get_float_input("12. 처분비율 (%): ", min_value=0.01, max_value=99.99)
                 disposal_amount = partial_disposal_amount_from_ratio(acquisition_cost, disposal_ratio)
                 print(f"\n   [완료] 부분양도 {disposal_ratio:g}%: {disposal_amount:,}원 (자동계산)")
@@ -308,10 +309,11 @@ def collect_asset_info():
                 print(f"\n[참고] 원래 취득원가: {acquisition_cost:,}원")
                 print("[참고] 원래 취득원가 기준으로 처분할 금액을 입력해주세요 (콤마 입력 가능)")
                 if has_increase:
-                    print("[참고] 주의: 자본적지출이 있어도 금액은 원래 취득원가 기준입니다")
+                    print(f"[참고] 주의: 원래 취득원가 미만의 금액만 입력할 수 있습니다. 상각 계산은 그 금액을 "
+                          f"통합 취득원가({acquisition_cost + increase_amount:,}원 = 취득원가 + 자본적지출) 대비로 안분합니다")
                 disposal_amount = get_integer_input("12. 처분금액 (원래 취득원가 기준): ", min_value=1, max_value=acquisition_cost - 1)
-                disposal_ratio = round(disposal_amount / acquisition_cost * 100, 2)
-                print(f"\n   [완료] 부분양도 {disposal_ratio:.1f}%: {disposal_amount:,}원")
+                disposal_ratio = min(round(disposal_amount / acquisition_cost * 100, 2), 99.99)
+                print(f"\n   [완료] 부분양도 {disposal_ratio:g}%: {disposal_amount:,}원")
 
     # [회사 회계정책] 결산월 (한국 12월 결산이 99%, 기본값 12)
     print_separator()
@@ -362,7 +364,9 @@ def display_summary(info: dict):
 
     # 처분 정보 나중에 표시
     if info['disposal_date']:
-        disposal_type = "전체양도" if info.get('disposal_ratio') == 100.0 else "부분양도"
+        # 금액 None이 전부양도의 유일한 표현이다. 비율로 가리면 99.995% 이상 부분양도가
+        # 반올림되어 "전체양도 100%"로 찍혔다(계산은 부분양도).
+        disposal_type = "전체양도" if info['disposal_amount'] is None else "부분양도"
         print(f"\n[처분 정보]")
         print(f"처분일자:         {info['disposal_date']}")
         print(f"처분유형:         {disposal_type}")
@@ -374,6 +378,10 @@ def display_summary(info: dict):
             print(f"처분금액:         {total_basis:,}원 (전부양도)")
         else:
             print(f"처분금액:         {info['disposal_amount']:,}원 (원래 취득원가 기준)")
+            if info.get('increase_amount'):
+                total_basis = info['acquisition_cost'] + info['increase_amount']
+                print(f"                  상각 계산에서는 통합 취득원가 {total_basis:,}원 대비 "
+                      f"{info['disposal_amount'] / total_basis * 100:.2f}%로 안분됩니다")
 
     print("=" * 80)
 

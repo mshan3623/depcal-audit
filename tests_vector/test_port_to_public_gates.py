@@ -45,6 +45,13 @@ def test_release_gate_blocks_version_label_mismatch():
     assert len(fails) == 1 and "3.7.0" in fails[0] and "3.8.0" in fails[0]
 
 
+def test_clean_tree_gate_blocks_uncommitted_and_untracked():
+    """반입은 작업트리를 그대로 읽는다 — 미커밋·미추적이 있으면 공개판이 정본 커밋과 어긋난다."""
+    assert port.dirty_problems("") == []
+    fails = port.dirty_problems(" M vcore/monthly.py\n?? tests_vector/test_new.py\n")
+    assert len(fails) == 1 and "2개" in fails[0] and "vcore/monthly.py" in fails[0]
+
+
 def _snapshot(base):
     out = {}
     for root, _, files in os.walk(base):

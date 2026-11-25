@@ -15,8 +15,6 @@ core·vcore 어느 쪽에도 의존하지 않는 제3의 기준을 고정한다.
 """
 from vcore import straight_line, capex, disposal
 from vcore.monthly_schedule import monthly_events
-from core.depreciation_engine import calculate_depreciation_enhanced
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
 
 SL_MONTHLY = 1_666_666   # 20,000,000 // 12 — 월 base(독립 손계산용)
 
@@ -43,15 +41,6 @@ def _events_yearly_fye(cal, fye):
         rows[f][2] = c.acc
         rows[f][3] = c.book
     return [(y, *rows[y]) for y in order]
-
-
-def _core_yearly(fye=12, **kw):
-    fin = AssetFinancials(cost=100_000_000, life_in_years=5, start_date="2026-01-15",
-                          method=DepreciationMethod.STRAIGHT_LINE, **kw)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
 
 
 # ── 정액 단순 · 12월 / 임의 결산월(3월) (TRUTH_MATRIX ❗임의월 해소) ──────────
@@ -83,20 +72,12 @@ def test_vcore_sl_simple_matches_handcalc():
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
 
 
-def test_core_sl_simple_matches_handcalc():
-    assert _core_yearly() == GOLDEN_SL_SIMPLE
-
-
 def test_vcore_sl_simple_fye3_matches_handcalc():
     got = _vy(straight_line.schedule(100_000_000, 5, 2026, 1, 3))
     assert got == GOLDEN_SL_SIMPLE_FYE3
     assert got[0][2] == 20_000_000 * 3 // 12             # 부분월 = 연 상각 × 3/12
     assert got[1][2] == 20_000_000                        # 온전한 해 = 연 2천만
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
-
-
-def test_core_sl_simple_fye3_matches_handcalc():
-    assert _core_yearly(fye=3) == GOLDEN_SL_SIMPLE_FYE3
 
 
 # ── 정액 CAPEX(자본적지출) 단독 · 12월 결산 ────────────────────────────────
@@ -127,11 +108,6 @@ def test_vcore_sl_capex_matches_handcalc():
     assert sum(r[2] for r in got) == 129_999_000          # 총상각 = basis − 비망가
 
 
-def test_core_sl_capex_matches_handcalc():
-    got = _core_yearly(increase_date="2027-06-10", increase_amount=30_000_000)
-    assert got == GOLDEN_SL_CAPEX
-
-
 # ── 정액 CAPEX · 임의 결산월(3월) ─────────────────────────────────────────
 # 3월결산: FY2026=2026.01~03(3m), FY2027~2030=12m, FY2031=2030.04~12(9m).
 # 자본적지출 2027-06은 FY2028(2027.04~2028.03)에 발생 → 장부 점프가 FY2028에.
@@ -151,11 +127,6 @@ def test_vcore_sl_capex_fye3_matches_handcalc():
     assert got == GOLDEN_SL_CAPEX_FYE3
     assert got[-1][3] + got[-1][4] == 130_000_000
     assert got[-1][4] == 1_000
-
-
-def test_core_sl_capex_fye3_matches_handcalc():
-    got = _core_yearly(fye=3, increase_date="2027-06-10", increase_amount=30_000_000)
-    assert got == GOLDEN_SL_CAPEX_FYE3
 
 
 # ── 정액 전체양도 · 12월 결산 ─────────────────────────────────────────────
@@ -179,11 +150,6 @@ def test_vcore_sl_full_disposal_matches_handcalc():
     assert got[-1][4] != 1_000                            # 전체양도엔 비망가 없음
 
 
-def test_core_sl_full_disposal_matches_handcalc():
-    got = _core_yearly(disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_SL_FULL
-
-
 # ── 정액 전체양도 · 임의 결산월(3월) ──────────────────────────────────────
 # 3월결산에서 양도 2028-07은 FY2029(2028.04~2029.03) 중 4번째 달 → 4개월 절단.
 # 손계산: FY2029 = 2028.04~07 = 4개월 × 1,666,666 = 6,666,664.
@@ -201,11 +167,6 @@ def test_vcore_sl_full_disposal_fye3_matches_handcalc():
     assert got[-1][1] == 4                                # 4개월 절단
     assert got[-1][2] == 4 * SL_MONTHLY                   # 독립 손계산: 4 × 월base
     assert got[-1][3] + got[-1][4] == 100_000_000         # 절단 항등
-
-
-def test_core_sl_full_disposal_fye3_matches_handcalc():
-    got = _core_yearly(fye=3, disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_SL_FULL_FYE3
 
 
 # ── 정액 부분양도 단독 · 12월 결산 (TRUTH_MATRIX ❗빈칸 해소) ─────────────────
@@ -232,11 +193,6 @@ def test_vcore_sl_partial_disposal_matches_handcalc():
     assert got[0][2] == 20_000_000 and got[1][2] == 20_000_000   # 사건 전 = 단순 정액 연 2천만(외부 앵커)
     assert got[-1][3] + got[-1][4] == 60_000_000          # 누계+장부 = cost−양도액
     assert got[-1][4] == 600   # 잔류분 비망가 = 1,000 × 잔류비율
-
-
-def test_core_sl_partial_disposal_matches_handcalc():
-    got = _core_yearly(disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_SL_PARTIAL
 
 
 # ── 정액 CAPEX + 부분양도 조합 (TRUTH_MATRIX ❗❗빈칸 해소) ────────────────────
@@ -268,12 +224,6 @@ def test_vcore_sl_capex_then_partial_matches_handcalc():
     assert got[-1][4] == 692   # 잔류분 비망가 = 1,000 × 잔류비율
 
 
-def test_core_sl_capex_then_partial_matches_handcalc():
-    got = _core_yearly(increase_date="2027-06-10", increase_amount=30_000_000,
-                       disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_SL_CAPEX_PARTIAL
-
-
 # ── 정액 CAPEX + 전체양도 조합 (TRUTH_MATRIX ❗❗빈칸 해소) ────────────────────
 # 케이스: 1억/5년/12월결산/2026-01 취득, 2027-06 +3,000만, 2028-07 전체양도(더존식 양도월 포함).
 # 합성: 증가 적용(basis=1.3억) 후 월벡터를 양도월(2028-07)까지 절단. 종료해 없음(미완료, settle 미적용).
@@ -298,12 +248,6 @@ def test_vcore_sl_capex_then_full_disposal_matches_handcalc():
     assert got[-1][4] != 1_000                            # 전체양도엔 비망가 없음
 
 
-def test_core_sl_capex_then_full_disposal_matches_handcalc():
-    got = _core_yearly(increase_date="2027-06-10", increase_amount=30_000_000,
-                       disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_SL_CAPEX_FULL
-
-
 # ── 정액 부분양도 단독 · 임의 결산월(3월) (TRUTH_MATRIX △임의월 해소) ─────────
 # 12월 케이스(GOLDEN_SL_PARTIAL)와 같은 사건(양도 2028-07, 4,000만)을 3월결산으로.
 # 사건 전 FY2026~2028 = 정액 단순 3월(GOLDEN_SL_SIMPLE_FYE3[:3])과 동일 = 외부 앵커.
@@ -324,11 +268,6 @@ def test_vcore_sl_partial_disposal_fye3_matches_handcalc():
     assert got[:3] == GOLDEN_SL_SIMPLE_FYE3[:3]          # 양도 전 = 정액 단순 3월(외부 앵커)
     assert got[-1][3] + got[-1][4] == 60_000_000         # 누계+장부 = cost−양도액
     assert got[-1][4] == 600   # 잔류분 비망가 = 1,000 × 잔류비율
-
-
-def test_core_sl_partial_disposal_fye3_matches_handcalc():
-    got = _core_yearly(fye=3, disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_SL_PARTIAL_FYE3
 
 
 # ── 정액 CAPEX + 전체양도 · 임의 결산월(3월) (TRUTH_MATRIX 해소) ──────────────
@@ -352,12 +291,6 @@ def test_vcore_sl_capex_then_full_disposal_fye3_matches_handcalc():
     assert got[-1][1] == 4                               # FY2029 = 2028.04~07 4개월 절단
     assert got[-1][3] + got[-1][4] == 130_000_000        # 절단 항등: 누계+장부 = basis
     assert got[-1][4] != 1_000
-
-
-def test_core_sl_capex_then_full_disposal_fye3_matches_handcalc():
-    got = _core_yearly(fye=3, increase_date="2027-06-10", increase_amount=30_000_000,
-                       disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_SL_CAPEX_FULL_FYE3
 
 
 # ── 정액 CAPEX + 부분양도 · 임의 결산월(3월) (vcore 위임으로 해소) ─────────────
@@ -384,13 +317,6 @@ def test_vcore_sl_capex_then_partial_fye3_matches_handcalc():
     assert all(c.amount >= 0 for c in cal)               # 음수 월상각 없음
     assert got[-1][3] + got[-1][4] == 90_000_000         # 누계+장부 = basis−양도액
     assert got[-1][4] == 692   # 잔류분 비망가 = 1,000 × 잔류비율
-
-
-def test_core_sl_capex_then_partial_fye3_matches_handcalc():
-    """core는 이 경로를 vcore로 위임 → 손계산 골든과 1원 일치(3월 이탈 해소)."""
-    got = _core_yearly(fye=3, increase_date="2027-06-10", increase_amount=30_000_000,
-                       disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_SL_CAPEX_PARTIAL_FYE3
 
 
 # ── 정액 단순 · 임의 결산월 6월·9월 (P-d: 3월 외 임의월 골든 부재 해소) ──────
@@ -422,19 +348,11 @@ def test_vcore_sl_simple_fye6_matches_handcalc():
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
 
 
-def test_core_sl_simple_fye6_matches_handcalc():
-    assert _core_yearly(fye=6) == GOLDEN_SL_SIMPLE_FYE6
-
-
 def test_vcore_sl_simple_fye9_matches_handcalc():
     got = _vy(straight_line.schedule(100_000_000, 5, 2026, 1, 9))
     assert got == GOLDEN_SL_SIMPLE_FYE9
     assert got[0][2] == 20_000_000 * 9 // 12
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
-
-
-def test_core_sl_simple_fye9_matches_handcalc():
-    assert _core_yearly(fye=9) == GOLDEN_SL_SIMPLE_FYE9
 
 
 # ── 정액 종료월(내용연수 마지막 달) 부분양도 (P-d: MED-4 조용한 무시 해소) ────

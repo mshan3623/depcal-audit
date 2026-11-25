@@ -11,8 +11,6 @@
 """
 from vcore import intangible
 from vcore.monthly_schedule import monthly_schedule
-from core.depreciation_engine import calculate_depreciation_enhanced
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
 
 RATE6 = 0.166                       # 별표4 정액율(6년)
 ANNUAL6 = round(100_000_000 * RATE6)  # 16,600,000 — 별표4 연상각 (1/6=16,666,666과 다름)
@@ -20,15 +18,6 @@ ANNUAL6 = round(100_000_000 * RATE6)  # 16,600,000 — 별표4 연상각 (1/6=16
 
 def _vy(rows):
     return [(r.fiscal_year, r.months, r.depreciation, r.accumulated, r.book_value) for r in rows]
-
-
-def _core(fye=12, **kw):
-    fin = AssetFinancials(cost=100_000_000, life_in_years=6, start_date="2026-01-15",
-                          method=DepreciationMethod.INTANGIBLE, **kw)
-    info = AssetInfo(asset_id="A", asset_name="특허권", asset_category="무형")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
 
 
 def test_star_table_rate_differs_from_reciprocal():
@@ -70,10 +59,6 @@ def test_vcore_intangible_simple_matches_handcalc():
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
 
 
-def test_core_intangible_simple_matches_handcalc():
-    assert _core() == GOLDEN_INTANG_SIMPLE
-
-
 # ── 무형 단순 · 6년 · 임의 결산월(3월) ────────────────────────────────────────
 # 3월결산: FY2026=2026.01~03(3m), FY2027~2031=12m, FY2032=2031.04~12(9m).
 # 첫 부분월 = ANNUAL6 × 3/12 = 4,150,000. 종료해 FY2032 = 직전 장부가 − 비망가.
@@ -94,10 +79,6 @@ def test_vcore_intangible_simple_fye3_matches_handcalc():
     assert got[0][2] == ANNUAL6 * 3 // 12             # 부분월 = 별표4 연상각 × 3/12
     assert got[1][2] == ANNUAL6                        # 온전한 해 = 별표4 연상각
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
-
-
-def test_core_intangible_simple_fye3_matches_handcalc():
-    assert _core(fye=3) == GOLDEN_INTANG_SIMPLE_FYE3
 
 
 # ── 무형 CAPEX · 6년 · 3월 결산 ──────────────────────────────────────────────
@@ -123,11 +104,6 @@ def test_vcore_intangible_capex_fye3_matches_handcalc():
     assert got[-1][4] == 1_000                          # 최종 장부가 = 비망가
 
 
-def test_core_intangible_capex_fye3_matches_handcalc():
-    got = _core(fye=3, increase_date="2027-06-10", increase_amount=30_000_000)
-    assert got == GOLDEN_INTANG_CAPEX_FYE3
-
-
 # ── 무형 전체양도 · 6년 · 3월 결산 ───────────────────────────────────────────
 # 케이스: 1억/6년/3월결산/2026-01 취득, 2028-07 전체양도(더존식 양도월 포함).
 # 월벡터를 양도월(2028-07)까지 절단. 종료해 없음(미완료) → 비망가 없음.
@@ -148,11 +124,6 @@ def test_vcore_intangible_full_disposal_fye3_matches_handcalc():
     assert got[-1][1] == 4                              # FY2029 = 2028.04~07 4개월 절단
     assert got[-1][3] + got[-1][4] == 100_000_000       # 절단 항등: 누계+장부 = 원가
     assert got[-1][4] != 1_000                          # 전체양도엔 비망가 없음
-
-
-def test_core_intangible_full_disposal_fye3_matches_handcalc():
-    got = _core(fye=3, disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_INTANG_FULL_FYE3
 
 
 # ── 무형 부분양도 · 6년 · 12월 결산 ──────────────────────────────────────────
@@ -181,11 +152,6 @@ def test_vcore_intangible_partial_disposal_matches_handcalc():
     assert got[-1][4] == 600   # 잔류분 비망가 = 1,000 × 잔류비율
 
 
-def test_core_intangible_partial_disposal_matches_handcalc():
-    got = _core(disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_INTANG_PARTIAL
-
-
 # ── 무형 부분양도 · 6년 · 3월 결산 ───────────────────────────────────────────
 # 3월결산: 양도 2028-07은 FY2029(2028.04~2029.03)에 발생. 사건 전 FY2026~2028 =
 # 무형 단순 3월(GOLDEN_INTANG_SIMPLE_FYE3[:3])과 동일 = 외부 앵커.
@@ -207,11 +173,6 @@ def test_vcore_intangible_partial_disposal_fye3_matches_handcalc():
     assert got[:3] == GOLDEN_INTANG_SIMPLE_FYE3[:3]     # 사건 전 = 무형 단순 3월(외부 앵커)
     assert got[-1][3] + got[-1][4] == 60_000_000        # 누계+장부 = cost−양도액
     assert got[-1][4] == 600   # 잔류분 비망가 = 1,000 × 잔류비율
-
-
-def test_core_intangible_partial_disposal_fye3_matches_handcalc():
-    got = _core(fye=3, disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_INTANG_PARTIAL_FYE3
 
 
 # ── 무형 완전 월단위 손계산 (TRUTH_MATRIX #4 — 연·부분월 → 월단위) ────────────
@@ -245,23 +206,6 @@ def test_intangible_monthly_matches_handcalc():
     assert cal[11].amount == 1_383_337                    # 결산월(12월)이 잔재 4원 흡수
     assert cal[-1].book == 1_000                          # 최종 장부가 = 비망가
     assert sum(m.amount for m in cal) == 99_999_000       # 총상각 = 원가 − 비망가
-
-
-def test_core_intangible_monthly_matches_handcalc():
-    """core 월별도 같은 손계산 재구성과 1원 대조 — 종료해 균등배분(G28) 고정.
-
-    별표4 6년율 × 6 = 0.996 이라 종료해 FY2031 에 4‰ 잔재가 남는다. core 는 2026-09-03 까지
-    이 잔재를 12월에 몰아넣어(1,383,333 ×11 + 1,782,337) vcore·손계산과 갈렸다. 2026-06-13
-    "정액·정률 동일 원칙"(종료해 균등배분)을 정액 단순 경로에도 적용해 해소했다.
-    """
-    fin = AssetFinancials(cost=100_000_000, life_in_years=6, start_date="2026-01-15",
-                          method=DepreciationMethod.INTANGIBLE)
-    info = AssetInfo(asset_id="A", asset_name="특허권", asset_category="무형")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=12)
-    got = [(m.numeric_depreciation, m.accumulated_depreciation, m.book_value) for m in r.schedule]
-    assert got == _recon_months(GOLDEN_INTANG_SIMPLE)     # 72개월 완전 대조
-    assert got[60:][0][0] == 16_999_000 // 12             # 종료해 월 base = 종료해 총액//12
-    assert got[71][0] == 1_416_587                        # 결산월이 잔재 4원만 흡수(dump 아님)
 
 
 def test_intangible_monthly_fye3_matches_handcalc():
@@ -311,15 +255,6 @@ GOLDEN_INTANG_9Y = [
 _GOLDEN_BY_LIFE = {3: GOLDEN_INTANG_3Y, 7: GOLDEN_INTANG_7Y, 9: GOLDEN_INTANG_9Y}
 
 
-def _core_life(life):
-    fin = AssetFinancials(cost=100_000_000, life_in_years=life, start_date="2026-01-15",
-                          method=DepreciationMethod.INTANGIBLE)
-    info = AssetInfo(asset_id="A", asset_name="특허권", asset_category="무형")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=12)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
-
-
 import pytest
 
 
@@ -332,7 +267,3 @@ def test_vcore_intangible_odd_life_matches_handcalc(life):
     assert all(r[2] == annual for r in got[:-1])      # 온전한 해 = 별표4 연상각
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
 
-
-@pytest.mark.parametrize("life", [3, 7, 9])
-def test_core_intangible_odd_life_matches_handcalc(life):
-    assert _core_life(life) == _GOLDEN_BY_LIFE[life]

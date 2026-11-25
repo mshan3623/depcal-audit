@@ -16,7 +16,7 @@ from vcore.straight_line import annual_depreciation, month_counts as sl_month_co
 from vcore.declining_balance import month_counts as db_month_counts
 from vcore.rate_table import check_life_years, declining_balance_amount
 from vcore.projection import (
-    FiscalYearRow, MEMORANDUM, capped_yearly, standard_month_counts, first_fiscal_year,
+    FiscalYearRow, MEMORANDUM, capped_yearly, standard_month_counts,
 )
 
 

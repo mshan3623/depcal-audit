@@ -1,19 +1,20 @@
 """슬림 엔진(vcore) ↔ 레퍼런스 엔진(core) 회귀 가드.
 
+레퍼런스 = 박제한 core가 낸 값의 스냅샷(`core_snapshot`, 2026-11-19). core를 직접 부르지 않는다.
+
 검증 1: 모든 (취득원가·내용연수·취득월·결산월) 조합에서 회계연도별
         (연도, 개월, 당기상각, 누계, 기말장부) 벡터가 레퍼런스와 1원 단위 일치.
 검증 2: calendar-shift 등가성 — 임의 결산월(F,M) shape == 표준형(12, M_std) shape.
 """
 import pytest
 
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
-from core.depreciation_engine import calculate_depreciation_enhanced
+from core_snapshot import reference
 from vcore import straight_line, declining_balance, capex, disposal, intangible
 from vcore.projection import standard_acq_month
 
 METHODS = {
-    "straight_line": (DepreciationMethod.STRAIGHT_LINE, straight_line),
-    "declining_balance": (DepreciationMethod.DECLINING_BALANCE, declining_balance),
+    "straight_line": ("straight_line", straight_line),
+    "declining_balance": ("declining_balance", declining_balance),
 }
 
 COSTS = [12_000_000, 10_000_000, 7_000_000, 99_999_999]
@@ -24,12 +25,7 @@ ACQ_YEAR = 2026
 
 
 def _reference_rows(method_enum, cost, life, acq_month, fye):
-    fin = AssetFinancials(cost=cost, life_in_years=life,
-                          start_date=f"{ACQ_YEAR:04d}-{acq_month:02d}-01", method=method_enum)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
+    return reference("yearly", method_enum, cost, life, f"{ACQ_YEAR:04d}-{acq_month:02d}-01", fye)
 
 
 def _slim_rows(mod, cost, life, acq_month, fye):
@@ -76,20 +72,14 @@ _CAPEX_ACQ = (2026, 4)
 
 
 CAPEX_FNS = {
-    "straight_line": (DepreciationMethod.STRAIGHT_LINE, capex.schedule_with_increase),
-    "declining_balance": (DepreciationMethod.DECLINING_BALANCE, capex.schedule_with_increase_declining),
+    "straight_line": ("straight_line", capex.schedule_with_increase),
+    "declining_balance": ("declining_balance", capex.schedule_with_increase_declining),
 }
 
 
 def _ref_capex_rows(method_enum, cost, life, acq, inc_amt, inc, fye):
-    fin = AssetFinancials(cost=cost, life_in_years=life,
-                          start_date=f"{acq[0]:04d}-{acq[1]:02d}-01", method=method_enum,
-                          increase_amount=inc_amt,
-                          increase_date=f"{inc[0]:04d}-{inc[1]:02d}-01")
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
+    return reference("yearly", method_enum, cost, life, f"{acq[0]:04d}-{acq[1]:02d}-01", fye,
+                     increase=(inc_amt, f"{inc[0]:04d}-{inc[1]:02d}-01"))
 
 
 @pytest.mark.parametrize("method", list(CAPEX_FNS))
@@ -115,20 +105,15 @@ def test_capex_matches_reference(method, fye, k):
 
 
 DISPOSAL_FNS = {
-    "straight_line": (DepreciationMethod.STRAIGHT_LINE, disposal.schedule_full_disposal),
-    "declining_balance": (DepreciationMethod.DECLINING_BALANCE, disposal.schedule_full_disposal_declining),
+    "straight_line": ("straight_line", disposal.schedule_full_disposal),
+    "declining_balance": ("declining_balance", disposal.schedule_full_disposal_declining),
 }
 DISP_OFFSETS = [3, 10, 18, 30, 45]   # 취득 후 양도 시점(개월)
 
 
 def _ref_disposal_rows(method_enum, cost, life, acq, disp, fye):
-    fin = AssetFinancials(cost=cost, life_in_years=life,
-                          start_date=f"{acq[0]:04d}-{acq[1]:02d}-01", method=method_enum,
-                          disposal_date=f"{disp[0]:04d}-{disp[1]:02d}-01")
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
+    return reference("yearly", method_enum, cost, life, f"{acq[0]:04d}-{acq[1]:02d}-01", fye,
+                     disposal=(0, f"{disp[0]:04d}-{disp[1]:02d}-01"))
 
 
 @pytest.mark.parametrize("method", list(DISPOSAL_FNS))
@@ -153,20 +138,15 @@ def test_full_disposal_matches_reference(method, fye, d):
 
 
 PARTIAL_FNS = {
-    "straight_line": (DepreciationMethod.STRAIGHT_LINE, disposal.schedule_partial_disposal),
-    "declining_balance": (DepreciationMethod.DECLINING_BALANCE, disposal.schedule_partial_disposal_declining),
+    "straight_line": ("straight_line", disposal.schedule_partial_disposal),
+    "declining_balance": ("declining_balance", disposal.schedule_partial_disposal_declining),
 }
 DISP_AMTS = [3_000_000, 5_000_000]
 
 
 def _ref_partial_rows(method_enum, cost, life, acq, disp_amt, disp, fye):
-    fin = AssetFinancials(cost=cost, life_in_years=life,
-                          start_date=f"{acq[0]:04d}-{acq[1]:02d}-01", method=method_enum,
-                          disposal_date=f"{disp[0]:04d}-{disp[1]:02d}-01", disposal_amount=disp_amt)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
+    return reference("yearly", method_enum, cost, life, f"{acq[0]:04d}-{acq[1]:02d}-01", fye,
+                     disposal=(disp_amt, f"{disp[0]:04d}-{disp[1]:02d}-01"))
 
 
 @pytest.mark.parametrize("method", list(PARTIAL_FNS))
@@ -219,3 +199,59 @@ def test_final_book_value_is_memorandum():
                 for fye in FYES:
                     rows = mod.schedule(cost, life, ACQ_YEAR, 4, fiscal_end_month=fye)
                     assert rows[-1].book_value == 1000
+
+
+# 이벤트 동등성은 위에서 4·5년만 본다. 별표4 정액률 × 연수 > 1인 연수(30·41년)와 정률 5% 교차가
+# 내용연수보다 먼저 오는 연수에서 종료 규칙이 갈릴 수 있으므로 긴 연수를 따로 건다(평가 2026-11-10 P4).
+LONG_LIVES = [7, 14, 30, 41]
+_LONG_ACQ = (2026, 4)
+
+
+def _long_offsets(life):
+    """취득 후 이벤트 시점(개월) — 초반·중반·종료 직전(종료해 포함)."""
+    return sorted({5, 13, 40, life * 6, life * 12 - 14, life * 12 - 3})
+
+
+def _long_ym(k):
+    idx = _LONG_ACQ[0] * 12 + _LONG_ACQ[1] + k
+    return idx // 12, idx % 12 + 1
+
+
+def _slim_event_rows(fn, *args):
+    return [(r.fiscal_year, r.months, r.depreciation, r.accumulated, r.book_value) for r in fn(*args)]
+
+
+@pytest.mark.parametrize("method", list(METHODS))
+@pytest.mark.parametrize("fye", [12, 6, 3])
+@pytest.mark.parametrize("life", LONG_LIVES)
+def test_events_match_reference_long_lives(method, fye, life):
+    """증가·전체양도·부분양도(정액·정률)가 긴 연수에서도 레퍼런스와 1원 일치. 거절도 같이 한다."""
+    acq = _LONG_ACQ
+    compared = 0
+    for cost in [10_000_000, 12_345_678]:
+        for k in _long_offsets(life):
+            ym = _long_ym(k)
+            cases = [("전체양도",
+                      lambda: _ref_disposal_rows(DISPOSAL_FNS[method][0], cost, life, acq, ym, fye),
+                      lambda: _slim_event_rows(DISPOSAL_FNS[method][1], cost, life, *acq, *ym, fye))]
+            for amt in [3_000_000, 5_000_000]:
+                cases.append((f"증가 {amt}",
+                              lambda amt=amt: _ref_capex_rows(CAPEX_FNS[method][0], cost, life, acq,
+                                                              amt, ym, fye),
+                              lambda amt=amt: _slim_event_rows(CAPEX_FNS[method][1], cost, life, *acq,
+                                                               amt, *ym, fye)))
+                cases.append((f"부분양도 {amt}",
+                              lambda amt=amt: _ref_partial_rows(PARTIAL_FNS[method][0], cost, life, acq,
+                                                                amt, ym, fye),
+                              lambda amt=amt: _slim_event_rows(PARTIAL_FNS[method][1], cost, life, *acq,
+                                                               amt, *ym, fye)))
+            for name, ref_fn, slim_fn in cases:
+                where = f"{method} {name} cost={cost} life={life} 결산월={fye} 시점=k{k}"
+                ref = ref_fn()
+                if ref is None:                           # 레퍼런스가 거절한 입력(상각 종료 후 증가 등)
+                    with pytest.raises(ValueError):       # — 둘 다 거절해야 한다
+                        slim_fn()
+                    continue
+                assert slim_fn() == ref, where
+                compared += 1
+    assert compared >= 50                                 # 거절만 하다 끝나면 검사가 비어 있는 것

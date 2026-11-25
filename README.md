@@ -113,7 +113,7 @@ end_month=합병등기월)`(정률은 `schedule_extinction_declining`)로 계산
 
 ## 📦 설치
 
-`core`·`vcore`·`depverify`는 정규 파이썬 패키지입니다. `PYTHONPATH` 설정이나 `sys.path`
+`vcore`·`depverify`는 정규 파이썬 패키지입니다. `PYTHONPATH` 설정이나 `sys.path`
 조작 없이 임의 디렉터리에서 import됩니다.
 
 ```bash
@@ -152,41 +152,40 @@ CI는 저장소 **밖** 디렉터리에서 import를 실행해 패키지 경계�
 > 운수업·자동차판매업 등 영업용과 연구개발용은 제외됩니다(시행령 §50조의2 ①). 후보를 넓게
 > 뽑아 근거와 함께 보여주며, 해당 여부와 결론은 감사인이 판단합니다.
 
-## 🧱 두 개의 엔진 레이어
+## 🧱 엔진 레이어
 
 | 레이어 | 역할 | 실행 경로 | 상태 |
 |--------|------|-----------|------|
 | **`vcore/`** | **슬림 코어** — 벡터 프로젝션 기반 실행 엔진. 12월 결산 표준형 벡터 하나로 임의 결산월을 프로젝션 | ✅ 유일한 계산 주체 | 활성 개발 |
-| **`core/`** | **레거시 레퍼런스 엔진** — vcore 정확성을 보증하는 oracle | ❌ 호출되지 않음 | 🔒 테스트 전용 |
+| **`archive/core/`** | **옛 레퍼런스 엔진** — vcore 정확성의 대조 축(oracle)이었다 | ❌ 호출되지 않음 | 🧊 박제 (2026-11-19) |
 
-**`core`는 테스트 전용 오라클입니다.** 실행 경로(`vcore`·`depverify`·상각명세서 생성기·
-웹·CLI)는 `core`를 import하지 않으며, `tests_vector/test_core_is_oracle_only.py`가
+**`core`는 박제됐습니다.** 실행 경로(`vcore`·`depverify`·상각명세서 생성기·웹·CLI)도 테스트도
+`core`를 import하지 않고, 패키지로 설치되지도 않습니다. `tests_vector/test_core_is_oracle_only.py`가
 import 그래프를 정적 검사해 이 경계를 고정합니다(함수 내부 지연 import까지 검출).
 
-그렇다고 `core`를 지워도 되는 것은 **아닙니다.** 치우면 vcore≡core 동등성 회귀 432건과
-상각률표 3자 대조의 독립 증인이 함께 사라집니다. 아카이브 조건은 ① 더존 대장 표본이
-충분히 늘고 ② vcore 구조가 안정되고 ③ 상각률표 독립 증인을 core 밖에 따로 확보한 뒤입니다.
+박제하면서 회귀 가드는 이렇게 남겼습니다.
 
-`tests_vector/`가 **vcore ≡ core(레퍼런스)** 를 회계연도 단위 **1원까지** 회귀 검증합니다.
+- core가 **유일한 기대값**이던 동등성 격자는 박제 직전 core 산출 4,005건을 픽스처
+  (`tests_vector/fixtures/core_reference_snapshot.json`)로 떠 두었습니다. `tests_vector/`가
+  **vcore ≡ core 스냅샷**을 회계연도·월 단위 **1원까지** 계속 회귀 검증합니다.
+- core만 검사하던 양도·회계기간 불변식은 vcore에 다시 걸었습니다(`test_disposal_invariants_vcore.py`).
+- core **자체**를 검사하던 테스트(손계산 대비 core, core 거울, 상각률표 독립 증인)는 내렸습니다.
+  살아 있는 마지막 모습은 태그 `core-oracle-final`, 다시 돌리는 방법은 [archive/README.md](archive/README.md).
 
 ### 상각률표는 `vcore/rate_table.py`가 정본입니다
 
 법인세법 시행규칙 [별표 4] 상각률표는 이 엔진에서 유일하게 '외부에서 주어진 사실'이라
 별도 모듈로 분리하고, 법 원문 표기 그대로 **1000분율 정수(할·분·리)** 로 전사합니다.
-`core/dep_common.py`도 같은 표를 자체 리터럴로 들고 있는데 — 오라클이 검증 대상과
-데이터를 공유하면 오라클이 아니므로 **일부러 합치지 않았습니다.**
 
-`tests_vector/test_rate_table_statutory.py`가 매 실행 **법령 PDF ↔ vcore ↔ core** 3자를
-59개 내용연수 × 2개 방법 전수 대조합니다. 어느 한 벌에 오타가 들어가면 실패 조합이
-어느 벌이 틀렸는지까지 지목합니다(변이검사 확인).
+`tests_vector/test_rate_table_statutory.py`가 매 실행 **법령 PDF ↔ 전사 픽스처 ↔ vcore**를
+59개 내용연수 × 2개 방법 전수 대조합니다. (core가 따로 들고 있던 리터럴 표는 독립 증인이었으나
+core 박제와 함께 대조에서 내렸습니다 — 박제 직전까지 세 벌이 비트 단위로 같았습니다.)
 
 ```
-legal/정률법정액법상각률.pdf ──전사──> tests_vector/fixtures/byeolpyo4_rates.tsv
-                                          ├──> vcore/rate_table.py   (정본)
-                                          └──> core/dep_common.py    (독립 증인)
+legal/정률법정액법상각률.pdf ──전사──> tests_vector/fixtures/byeolpyo4_rates.tsv ──> vcore/rate_table.py (정본)
 ```
 
-> 세법 개정 시 **vcore와 core의 표를 둘 다** 갱신해야 합니다 — 한쪽만 고치면 3자 대조가 막습니다.
+> 세법 개정 시 **픽스처와 vcore 표를 함께** 갱신합니다 — 한쪽만 고치면 대조가 막습니다.
 
 **계산도 이 정수로 합니다 (3.6.0).** 연 상각액은 `rate_table.straight_line_annual`
 (`(취득원가 × s + 500) // 1000`, 4사5입)과 `rate_table.declining_balance_amount`
@@ -203,9 +202,8 @@ legal/정률법정액법상각률.pdf ──전사──> tests_vector/fixtures/
 
 즉 vcore는 검증된 레퍼런스와 동일한 수치를 내면서 훨씬 슬림한 구현입니다.
 
-> core는 실행 경로에서 완전히 배제된 **oracle-only 봉인** 상태입니다(2026-07-02). 다만 이 봉인은
-> 과도기입니다 — vcore가 core의 모든 기능을 병렬·독립적으로 오류 없이 재현한다고 확인되면 core는
-> 대조 축 역할을 접고 순수 보존(박제)으로 넘어갈 예정입니다. 자세한 내용은 [FREEZE_NOTICE.md](FREEZE_NOTICE.md) 참조.
+> core는 2026-07-02 oracle-only 봉인을 거쳐 2026-11-19 **박제**됐습니다 — vcore가 core의 기능을
+> 병렬·독립적으로 재현함을 확인하고 대조 축 역할을 접었습니다. 경과는 [FREEZE_NOTICE.md](FREEZE_NOTICE.md) 참조.
 
 ## 📁 구조
 
@@ -218,15 +216,11 @@ dep_vector/                        # DepCal 정본 (DepCal.git: vector 브랜치
 │   ├── disposal.py                #   전체/부분양도
 │   ├── intangible.py              #   무형자산(직접상각 = 별표4 정액)
 │   ├── projection.py  monthly.py  #   공유 골격(좌표변환·월별 빌더)
-├── core/                          # 레거시 레퍼런스 엔진 (🔒 oracle-only 봉인)
-│   ├── depreciation_engine.py     #   메인 엔진
-│   ├── dep_tang_engine.py         #   유형자산
-│   ├── dep_intang_engine.py       #   무형자산
-│   ├── dep_common.py  utils.py    #   공통·유틸
+├── archive/                       # 🧊 박제 — 옛 레퍼런스 엔진 core/와 전용 테스트 (import 안 됨)
 ├── depcal.py                      # CLI 인터페이스
 ├── asset_schedule_generator.py    # Excel 스케줄 생성기
-├── tests/                         # 레거시 엔진 시나리오 테스트 (12/12)
-├── tests_vector/                  # vcore ≡ 레퍼런스 회귀 가드 (1원 일치)
+├── tests/                         # 엑셀 생성기 시나리오·수치 정확성 테스트
+├── tests_vector/                  # vcore 회귀 가드 (손계산 골든·법령 참조모델·core 스냅샷, 1원 일치)
 └── sample_data/                   # 실대장 검증 데이터 + 하네스 (고객 데이터 — private)
 ```
 
@@ -251,18 +245,18 @@ rows = straight_line.schedule(cost=10_000_000, life_years=5, acq_year=2023, acq_
 
 ## 🧪 지원 시나리오
 
-| # | 시나리오 | 정액법 | 정률법 | 무형자산 |
-|---|---------|:------:|:------:|:-------:|
-| 1 | 기본 감가상각 | ✅ | ✅ | ✅ |
-| 2 | 자본적지출 | ✅ | ✅ | ❌ |
-| 3 | 부분양도 | ✅ | ✅ | ✅ |
-| 4 | 전체양도/폐기 | ✅ | ✅ | ✅ |
+| # | 시나리오 | 정액법 | 정률법 | 무형자산 (별표4 정액) | 개발비 (1/n) |
+|---|---------|:------:|:------:|:-------:|:-------:|
+| 1 | 기본 감가상각 | ✅ | ✅ | ✅ | ✅ |
+| 2 | 자본적지출 | ✅ | ✅ | ✅ | ❌ |
+| 3 | 부분양도 | ✅ | ✅ | ✅ | ❌ |
+| 4 | 전체양도/폐기 | ✅ | ✅ | ✅ | ✅ |
 
 ### 테스트
 ```bash
 pytest -q                                   # 전체 (통과 건수는 CHANGELOG 릴리스 항목에 기록)
-python tests/test_depreciation_scenarios.py # 레거시 엔진 12/12 (oracle 스냅샷)
-# tests_vector/: vcore vs 레퍼런스 1원 일치 회귀 가드 + 손계산 절대 골든값
+python tests/test_depreciation_scenarios.py # 엑셀 생성기 시나리오 13건 (pytest에도 포함)
+# tests_vector/: 손계산 절대 골든값·법령 참조모델·불변식 + core 스냅샷 1원 일치 회귀 가드
 ```
 더존 실측 대조(`tests_vector/test_real_ledger_a.py`)는 익명 골든 픽스처
 (`tests_vector/fixtures/douzone_golden_a.json`, 99건)로 CI에서 xlsx 파일 없이도
@@ -282,7 +276,7 @@ python -m depverify <대장.xlsx> --fy 2026 --merger-registration 2026-02 --merg
 
 > **자매 앱 `../dep_verify`도 현역입니다** — 더존 출력물을 파싱→표준스키마화해 본 엔진과의
 > 대조를 쉽게 해주는 별도 저장소이며, 그 저장소의 `core/vcore_engine.py`가 vcore를 직접 import합니다
-> (2026-08-11 재실행: pytest 19 passed · A사 3개년 99/99).
+> (통과 건수는 그 저장소 README가 정본).
 >
 > ⚠️ **자산유형·취득원가 판별은 `depverify/reader.py`의 `classify_asset()` 1벌뿐입니다**
 > (2026-08-11 단일화). `dep_verify/parsers`가 이 함수를 import해서 쓰므로 **사본을 만들지 마세요.**
@@ -301,22 +295,13 @@ python -m depverify <대장.xlsx> --fy 2026 --merger-registration 2026-02 --merg
     (사전만 믿으면 미등재 무형계정의 취득원가가 순장부가로 조용히 축소됩니다)
   - 분할양도: 한 자산을 양도분/잔류분 두 행으로 분할
 
-## 🔒 Code Freeze — `core/` (레거시 레퍼런스, oracle-only 봉인)
+## 🧊 박제 — `archive/core/` (옛 레퍼런스 엔진)
 
-`core/`는 vcore의 정확성 oracle이므로 **실행 경로에서 완전히 배제**되고 골든 대조·불변식
-테스트 전용으로만 남습니다(2026-07-02 oracle-only 봉인 선언). 다음만 수정 허용:
+`core/`는 vcore의 정확성 oracle이었습니다. 2026-07-02 실행 경로에서 배제(oracle-only 봉인)했고,
+2026-11-19 테스트에서도 내려 `archive/core/`로 옮겼습니다. 박제 뒤로는 고치지 않습니다 —
+박제 직전 core가 낸 값이 스냅샷 픽스처로 고정돼 있어, core를 고치면 스냅샷과 어긋납니다.
 
-1. 정확성에 영향을 주는 회계 버그 (core 자체 결함이 확실하면 vcore로 우회하지 않고 직접 수정)
-2. 보안 패치
-
-(과거 사유였던 "한국 세법 변경"은 제외 — 세법 변경은 `vcore/`에만 반영하고 core는 그
-시점 상각률표 스냅샷으로 둡니다.)
-
-이 봉인은 영구 상태가 아니라 과도기입니다. vcore가 core의 모든 기능을 병렬·독립적으로
-오류 없이 재현한다고 확인되면 core는 대조 축 역할을 접고 순수 보존(박제)으로 넘어갑니다.
-
-신규 로직은 **`vcore/`** 에서 개발하고, `tests_vector/`로 레퍼런스 등가성을 유지합니다.
-자세한 정책: **[FREEZE_NOTICE.md](FREEZE_NOTICE.md)**
+신규 로직은 **`vcore/`** 에서 개발합니다. 봉인·예외 수정·박제의 경과: **[FREEZE_NOTICE.md](FREEZE_NOTICE.md)**
 
 ## 📐 계산 특성 — 정률법 종료해
 
@@ -339,9 +324,13 @@ python -m depverify <대장.xlsx> --fy 2026 --merger-registration 2026-02 --merg
 
 ## 📚 문서
 
+- [docs/QUICKSTART.md](docs/QUICKSTART.md) — 고객 대장 하나를 검증하는 순서 (설치부터 보고서 읽기까지)
 - [CHANGELOG.md](CHANGELOG.md) — 버전 히스토리
-- [FREEZE_NOTICE.md](FREEZE_NOTICE.md) — `core/` 동결 정책
-- PRODUCTION_CERTIFICATION.md (비공개 문서) — 품질 인증
+- [INCIDENTS.md](INCIDENTS.md) — 결함 패턴 등록부와 **미해소 등록부**(열린 항목의 정본)
+- [docs/TRUTH_MATRIX.md](docs/TRUTH_MATRIX.md) — 계산 경로별 검증 등급, 법령 문언과의 알려진 편차
+- [docs/ROUNDING_POLICY.md](docs/ROUNDING_POLICY.md) — 끝수 처리 정책
+- [FREEZE_NOTICE.md](FREEZE_NOTICE.md) — `core/` 동결·박제 경과
+- docs/archive/PRODUCTION_CERTIFICATION.md (비공개 문서) — 보관: `core/` v2.0.0(2024-11) 인증 스냅샷, 현행 근거 아님
 - ../dep_verify/docs/DOUZONE_COLUMNS.md (비공개 문서) — 더존 컬럼 정의·검증 규칙
 
 ## 📄 라이선스

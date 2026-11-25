@@ -1,8 +1,7 @@
-"""Phase 4 가드 — vcore 에지케이스와 core 오라클의 조용한 기본값 (감사 G6·G8·G9·G10·G18·G21).
+"""Phase 4 가드 — vcore 에지케이스 (감사 G6·G8·G9·G10·G21).
 
 관통하는 명제: **조용한 기본값 금지.** 계산할 수 없거나 규약이 없으면 그럴듯한 값을 내는
-대신 그렇다고 말한다. core는 vcore의 거울이므로, 오라클이 오타 입력에 그럴듯한 값을 내면
-거울 스윕이 vcore의 결함을 가린다.
+대신 그렇다고 말한다. core 오라클의 조용한 기본값 가드(G18)는 core 박제(2026-11-19)와 함께 내렸다.
 """
 import pytest
 
@@ -116,64 +115,3 @@ def test_bool_is_not_accepted_as_integer():
     """bool은 int의 하위형이라 따로 막지 않으면 통과한다."""
     with pytest.raises(ValueError, match="정수여야 합니다"):
         straight_line.schedule(COST, 5, 2020, True, 12)
-
-
-# ── G18: core 오라클의 조용한 기본값 ───────────────────────────────────────
-
-def _common(**over):
-    d = {'asset_code': 'A001', 'asset_type': '유형자산', 'asset_name': '테스트자산',
-         'useful_life': 5, 'beginning_amount': COST, 'acquisition_date': '2020-04-15',
-         'depreciation_method': '정액법'}
-    d.update(over)
-    return d
-
-
-@pytest.mark.parametrize("bad", ['2020-13-99', '날짜아님', '2020/13/01', ''])
-def test_core_rejects_unparseable_dates_instead_of_defaulting_to_2020(bad):
-    """`parse_date_safe`가 어떤 오류든 2020-01-01을 돌려주던 자리 (감사 G18-①·②).
-
-    그 탓에 상위 날짜 가드가 죽은 코드였고, 오타 날짜가 `calculation_success=True`에
-    그럴듯한 상각액(2,400,000원)까지 냈다.
-    """
-    from core.dep_common import parse_date_safe
-    with pytest.raises(ValueError):
-        parse_date_safe(bad)
-
-
-def test_core_common_format_reports_failure_for_bad_date():
-    """공통 포맷 진입점은 명시 실패로 변환한다 — 예외를 밖으로 던지지는 않는다."""
-    from core.depreciation_engine import calculate_from_common_format
-    r = calculate_from_common_format(_common(acquisition_date='2020-13-99'), target_year=2022)
-    assert r['calculation_success'] is False and r['phase3_depreciation'] == 0
-
-
-def test_core_propagates_domain_error_instead_of_empty_result():
-    """도메인 가드 위반이 '장부가 0의 빈 결과'로 축약되던 자리 (감사 G18-③).
-
-    빈 결과는 전액 양도된 자산과 구분되지 않는다.
-    """
-    from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
-    from core.depreciation_engine import calculate_depreciation_enhanced
-    fin = AssetFinancials(cost=COST, life_in_years=5, start_date="2022-04-15",
-                          method=DepreciationMethod.STRAIGHT_LINE,
-                          disposal_date="2021-01-15",          # 취득 전 부분양도
-                          disposal_amount=6_000_000)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    with pytest.raises(ValueError, match="스케줄이 없습니다"):
-        calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=12)
-
-
-def test_core_rejects_unsupported_declining_prior_partial_combo():
-    """정률 + 전기말확정 + 부분양도는 분기가 없어 조용히 전액양도로 처리됐다 (감사 G18-④).
-
-    정답 규약이 확립되지 않은 조합이므로 그럴듯한 오답 대신 거절한다.
-    """
-    from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
-    from core.depreciation_engine import calculate_depreciation_enhanced
-    fin = AssetFinancials(cost=COST, life_in_years=5, start_date="2020-01-15",
-                          method=DepreciationMethod.DECLINING_BALANCE,
-                          disposal_date="2023-06-30", disposal_amount=7_200_000,
-                          prior_accumulated=8_000_000, target_year=2023)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    with pytest.raises(ValueError, match="지원하지 않습니다"):
-        calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=12)

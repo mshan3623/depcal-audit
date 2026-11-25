@@ -17,7 +17,7 @@
 
 비교 의미론(더존 대장 특성, verify_ledger에서 실측 검증됨):
   - 무형(직접상각): 당기말상각누계액 열은 당기상각만 표시 → 당기상각과 대조
-  - 전액양도: 대장 장부가액=0(자산 제거) → 누계 기준으로 환산 대조
+  - 전액양도: 대장 장부가액=0(자산 제거) → 누계는 양도 시점 누계와, 장부가는 0과 대조
   - 스케줄에 FY 행 없음(상각 종료 후 등): 계속 보유 자산은 비망 1,000 유지
     (당기 0/누계 취득가-1,000/장부 1,000, B사 대장 실측), 그 외는 0이어야 일치
 """
@@ -145,8 +145,13 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
             # 무형(직접상각)은 누계열이 당기분만 표시하므로 전기말누계와 합쳐서 본다.
             d_dep, d_bk = -exp_dep, 1000 - exp_bk
             d_acc = (cost - 1000) - (a["prev_acc"] + exp_acc if intang else exp_acc)
+        elif sch and fy < sch[0].fiscal_year:
+            # 취득이 검증 회계연도 뒤다. 그 해 대장에 있을 수 없는 행이고, 실제로는 --fy·--fye를
+            # 잘못 준 경우가 대부분이다. 종전엔 0 / 0 / 원가면 '일치'라 틀린 연도 지정이 통과로 보였다.
+            return Verdict("검증불능",
+                           reason=f"가드발동: 취득({a['acq_y']}-{a['acq_m']:02d})이 검증 회계연도 FY{fy} "
+                                  f"종료 뒤입니다 — --fy·--fye 확인")
         else:
-            # FY가 스케줄 시작 전(FY 이후 취득) — 시스템 값이 0이어야 일치
             d_dep, d_acc, d_bk = -exp_dep, -exp_acc, cost - exp_bk
     else:
         if disposed and intang:
@@ -158,8 +163,10 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
             return Verdict("검증불능",
                            reason="비교식미확립(무형 양도 — 직접상각 누계열 × 양도 환산식, 실측 앵커 0건)")
         d_dep = cur.depreciation - exp_dep
-        # 전액양도: 대장 장부가액은 0(자산 제거), vcore는 비망잔존 — 누계 기준 환산 대조
-        d_bk = cur.book_value - ((cost - exp_acc) if disposed else exp_bk)
+        # 전액양도: 대장 장부가액은 0(자산 제거, A사 FY2025 양도 11건 실측) — 0과 직접 대조한다.
+        # 종전 식 `cur.book_value - (cost - exp_acc)`는 누계 차이의 부호 반전이라 장부가 열을
+        # 전혀 읽지 않았다: 양도 행 장부가에 무엇이 적혀 있어도 누계만 맞으면 '일치'였다.
+        d_bk = -exp_bk if disposed else cur.book_value - exp_bk
         # 직접상각(무형): 누계열 = 당기상각만 표시. 간접(유형): 실제 누계
         d_acc = (cur.depreciation if intang else cur.accumulated) - exp_acc
 

@@ -15,8 +15,6 @@ import pytest
 from vcore import declining_balance, disposal, separate_asset
 from vcore.monthly_schedule import monthly_schedule
 from vcore.rate_table import STATUTORY_PERMILLE
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
-from core.depreciation_engine import calculate_depreciation_enhanced
 
 COST = 100_000_000
 ACQ_YEAR = 2006
@@ -77,16 +75,6 @@ def test_monthly_schedule_agrees_with_yearly(life, acq_month):
         by_fy[m.fiscal_year] = by_fy.get(m.fiscal_year, 0) + m.amount
     assert sorted(by_fy.items()) == _statute(COST, life, acq_month)
     assert months[-1].book == 1000
-
-
-@pytest.mark.parametrize("life,acq_month", EARLY)
-def test_core_matches_statute(life, acq_month):
-    fin = AssetFinancials(cost=COST, life_in_years=life, start_date=f"{ACQ_YEAR}-{acq_month:02d}-15",
-                          method=DepreciationMethod.DECLINING_BALANCE)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=12)
-    assert [(s.year, s.yearly_depreciation) for s in r.yearly_summary] == \
-        _statute(COST, life, acq_month)
 
 
 def test_evaluator_example_structure_20_years():

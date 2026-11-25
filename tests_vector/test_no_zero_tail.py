@@ -5,8 +5,6 @@
 (취득월에 따라 1~24개월). 정률의 5% 교차 해 종료·분리자산 경로의 `[]`와 같은 규칙으로 통일한다.
 연도별 상각액·누계·장부가는 바뀌지 않는다.
 """
-import logging
-
 import pytest
 
 from vcore import capex, disposal, separate_asset, straight_line
@@ -69,51 +67,6 @@ def test_matches_separate_asset_path():
     """분리자산 경로는 같은 상황에서 처음부터 `[]`였다 — 이제 일반 경로도 그 해에 행이 없다."""
     assert separate_asset.schedule_separate_asset(COST, 41, 2026, 1, COST - 1000, 2066) == []
     assert all(r.fiscal_year != 2066 for r in straight_line.schedule(COST, 41, 2026, 1))
-
-
-# ── core 거울 ───────────────────────────────────────────────────────────────
-from core.depreciation_engine import calculate_depreciation_enhanced  # noqa: E402
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod  # noqa: E402
-
-_INFO = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-
-
-def _core(cost, life, acq_month, fye, declining=False, **ev):
-    logging.disable(logging.CRITICAL)
-    try:
-        fin = AssetFinancials(cost=cost, life_in_years=life, start_date=f"2026-{acq_month:02d}-15",
-                              method=(DepreciationMethod.DECLINING_BALANCE if declining
-                                      else DepreciationMethod.STRAIGHT_LINE), **ev)
-        return calculate_depreciation_enhanced(fin, _INFO, fiscal_year_end_month=fye)
-    finally:
-        logging.disable(logging.NOTSET)
-
-
-@pytest.mark.parametrize("life", OVER)
-def test_core_mirror_has_no_zero_tail(life):
-    for acq_month in (1, 3, 7):
-        core = [(m.year, m.month, m.numeric_depreciation, m.accumulated_depreciation, m.book_value)
-                for m in _core(COST, life, acq_month, 12).schedule]
-        got = [(m.year, m.month, m.amount, m.acc, m.book)
-               for m in monthly_schedule(COST, life, 2026, acq_month)]
-        assert core == got
-
-
-@pytest.mark.parametrize("declining", [False, True], ids=["정액", "정률"])
-@pytest.mark.parametrize("disp", [(2031, 3), (2031, 8), (2032, 2)],
-                         ids=["종료월", "종료해 같은 회계연도", "다음 회계연도"])
-def test_core_mirror_partial_disposal_at_or_after_completion(declining, disp):
-    """core는 종료월 부분양도를 무흔적으로 버리고(`>` 비교), 종료해와 같은 회계연도의 양도는 행을
-    둘로 냈다. vcore는 각각 P-d MED-4·감사 G10에서 고쳤는데 core 거울이 빠져 있었다 —
-    5년 자산에서도 재현되던 기존 결함(INC-27)."""
-    fn = disposal.schedule_partial_disposal_declining if declining else disposal.schedule_partial_disposal
-    got = [(r.fiscal_year, r.depreciation, r.accumulated, r.book_value)
-           for r in fn(10_000_000, 5, 2026, 4, 4_000_000, *disp)]
-    core = [(s.year, s.yearly_depreciation, s.accumulated_depreciation, s.ending_book_value)
-            for s in _core(10_000_000, 5, 4, 12, declining, disposal_date=f"{disp[0]}-{disp[1]:02d}-01",
-                           disposal_amount=4_000_000).yearly_summary]
-    assert core == got
-    assert got[-1][3] == 600 and len({r[0] for r in got}) == len(got)
 
 
 def test_open_question_midyear_disposal_in_completion_year():

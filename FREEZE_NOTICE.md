@@ -1,10 +1,15 @@
 # Code Freeze Notice
 
-## Status: 🔒 Oracle-Only 봉인 (과도기 — 박제 전 단계)
+## Status: 🧊 박제 (2026-11-19) — `archive/core/`
+
+> **2026-11-19 박제.** core는 대조 축에서 내려 `archive/core/`로 옮겼고 패키지로 설치하지 않는다. 실행 코드도
+> 테스트도 core를 import하지 않는다. 살아 있는 마지막 커밋은 태그 `core-oracle-final`이다. 아래는 그 전까지의
+> 동결·봉인 기록이며, 본문의 `core/…`·`tests/…` 경로는 지금 `archive/core/…`·`archive/tests/…`에 있다.
+> 박제 뒤로 core는 고치지 않는다 — 아래 "수정 허용 사유"는 봉인 기간(2024-11-27 ~ 2026-11-19)의 규칙이다.
 
 **Effective Date**: 2024-11-27 (v2.0.0 Production Release — 동결 발효일)
 **Current Version**: `vcore/__init__.py`의 `__version__` — 손으로 적지 않는다(단일 진실원). Code Freeze 예외 이력은 아래 Version History 참조.
-**Status**: Oracle-Only 봉인 — vcore 회귀 대조 축 전용, 실행 경로 완전 배제
+**Status**: 박제 — 실행 경로·테스트 모두에서 배제, `archive/core/`에 보존 (그 전: Oracle-Only 봉인)
 
 ---
 
@@ -25,10 +30,11 @@
 `docs/TRUTH_MATRIX.md` 결착 로직 발동(모든 라이브 경로가 vcore 외부기준 검증 완료) 시점에
 core의 거취를 결착한다.
 
-- **core는 실행 경로에서 완전 배제**된다. 라이브 의존은 `dep_common`의 상수·타입
-  (`STRAIGHT_LINE_RATES`, `DECLINING_BALANCE_RATES`, `DepreciationMethod`,
-  `AssetFinancials`, `AssetInfo` 등 데이터클래스/enum)뿐이고, 계산 로직 호출은
-  `tests_vector/`·`tests/`의 골든 대조·불변식 테스트에만 남는다.
+- **core는 실행 경로에서 완전 배제**된다. 선언 당시에는 `dep_common`의 상수·타입
+  (`STRAIGHT_LINE_RATES`, `DepreciationMethod`, `AssetFinancials` 등)이 라이브 의존으로 남아 있었으나,
+  상각률표 정본이 `vcore/rate_table.py`로 옮겨진 뒤로 **실행 코드의 core import는 0건**이다
+  (`tests_vector/test_core_is_oracle_only.py`가 고정). core를 부르는 것은 `tests_vector/`·`tests/`의
+  골든 대조·불변식 테스트뿐이다.
 - `core/dep_intang_engine.py`는 실행 경로 미사용(무형자산은 `vcore/intangible.py`가
   유형 정액 슬림을 재사용) — 불변식 테스트(`tests/test_disposal_invariants.py`)가
   직접 호출하므로 코드는 보존하되 **테스트 전용**으로 취급한다.
@@ -41,6 +47,36 @@ vcore가 core의 모든 기능을 병렬·독립적으로 오류 없이 재현�
 역할 자체를 접고 순수 보존(박제)으로 넘어간다. 그 전까지는 core-vcore 이탈이
 발견될 때마다 어느 쪽이 확실히 틀렸는지 판정해 고친다(제거하고 우회하지 않는다) —
 2026-07-02 원단위 round() 수정(아래 v3.3.0)이 그 실례다.
+
+---
+
+### 박제 체크리스트 (2026-11-19 전부 닫힘 — 박제 완료)
+
+core를 대조 축에서 내리고 순수 보존으로 넘기는 조건이었다. 여섯 칸이 모두 닫혀 2026-11-19 박제했다.
+
+- [x] **실행 코드의 core import 0건** — `tests_vector/test_core_is_oracle_only.py`가 고정.
+- [x] **core만 검사하던 불변식을 vcore에 건다** — `tests/test_disposal_invariants.py`(84)·
+  `tests/test_fiscal_period_view.py`(17)의 성질을 `tests_vector/test_disposal_invariants_vcore.py`가
+  운영 진입점과 사건별 경로 양쪽에 건다(207건, 2026-11-18). core 쪽 두 파일은 `archive/tests/`로 옮겼다.
+- [x] **긴 연수에서도 core == vcore** — 이벤트 동등성을 7·14·30·41년으로 넓혀 불일치 0
+  (`tests_vector/test_slim_vs_reference.py`), 무작위 불변식 상시화(`tests_vector/test_fuzz_invariants.py`).
+- [x] **core를 부르는 테스트 17개 파일의 처분** (2026-11-19)
+  - **core가 유일한 기대값**이던 격자(`test_slim_vs_reference.py`·`test_golden_core_vs_vcore.py`)는 박제 직전
+    core 산출 4,005건(거절 24건 포함)을 `tests_vector/fixtures/core_reference_snapshot.json`으로 떠서 계속
+    대조한다. 스냅샷이 core 산출과 같은지는 `archive/verify_core_snapshot.py`가 재계산한다(불일치 0).
+  - 손계산·법령 참조모델과 나란히 core도 대조하던 13개 파일은 core 호출만 걷어냈다. 내린 것은 core **자체**를
+    검사하던 테스트다 — 손계산 대비 core, core 거울, core 입력 가드, 상각률표 독립 증인. vcore 쪽 검사는 그대로다.
+  - core만 부르던 2개 파일은 `archive/tests/`로 옮겼다.
+- [x] **공통포맷 어댑터**(`convert_common_data_to_financials`·`calculate_from_common_format`)와
+  **`extract_fiscal_period`의 처분** — 운영 호출처 0건이라 vcore로 옮기지 않고 **core와 함께 보존**한다
+  (결정 2026-11-19). 입력 가드 봉인(INC-08·INC-26) 테스트는 태그 `core-oracle-final`에 남는다.
+- [x] **박제 방식** — 태그 `core-oracle-final`을 찍고 `archive/`로 옮겼다(결정 2026-11-19). `core`는 패키지
+  목록(`pyproject.toml`)에서 뺐다. 저장소 루트의 `_archive/`는 로컬 전용으로 `.gitignore`에 걸려 있어 추적되는
+  이름 `archive/`를 썼다.
+
+참조 0건인 코드(`core/utils.py`의 `safe_int_conversion` 외 전부 약 250줄, `depreciation_engine.
+test_complete_system_comprehensive` 약 110줄, `dep_common.calculate_remaining_days`·`calculate_proration`)는
+박제와 함께 그대로 보존했다 — 봉인된 파일을 계산과 무관한 이유로 고치지 않기 위해서다.
 
 ---
 
@@ -170,11 +206,11 @@ core 자체 float 리터럴에서 `round(rate × 1000)`으로 복원 — vcore �
 
 ### 신규 spec / 문서
 
-- `dep_cal/specs/fiscal_period_first_class_spec.md` (비공개 문서) — 대원칙, 책임 분리, 한국 관행, yearly_info 재구성, Acceptance Criteria, 회귀 시나리오 F-FP-01~10.
+- `specs/fiscal_period_first_class_spec.md` (비공개 문서) — 대원칙, 책임 분리, 한국 관행, yearly_info 재구성, Acceptance Criteria, 회귀 시나리오 F-FP-01~10.
 
 ### 테스트
 
-- **`dep_cal/tests/test_fiscal_period_view.py`** (17개): 헬퍼 단위 + 비-12월 결산 스모크(3·6·9·1월) + extract_fiscal_period view + v2.2 분리자산 가드.
+- **`tests/test_fiscal_period_view.py`** (17개): 헬퍼 단위 + 비-12월 결산 스모크(3·6·9·1월) + extract_fiscal_period view + v2.2 분리자산 가드.
 
 ---
 
@@ -199,11 +235,11 @@ core 자체 float 리터럴에서 `round(rate × 1000)`으로 복원 — vcore �
 
 ### 테스트
 
-- **`dep_cal/tests/test_disposal_invariants.py`**: 매각·처분 invariant 회귀 84개 영구화. 직전월 동등성 + 분배 무결성 + 잔존 비망가 + 종료월. parametrize 기반. 향후 결함 즉시 표면화.
+- **`tests/test_disposal_invariants.py`**: 매각·처분 invariant 회귀 84개 영구화. 직전월 동등성 + 분배 무결성 + 잔존 비망가 + 종료월. parametrize 기반. 향후 결함 즉시 표면화.
 
 ### 문서
 
-- **신규 spec**: `dep_cal/specs/monthly_settlement_preservation_spec.md` (비공개 문서) — 대원칙 + 적용 범위 + Acceptance Criteria.
+- **신규 spec**: `specs/monthly_settlement_preservation_spec.md` (비공개 문서) — 대원칙 + 적용 범위 + Acceptance Criteria.
 - **신규 메모리 문서**: 부분양도 시 감가상각 종료 자산의 비망가 처리 결정 근거.
 - **정률법 마지막 달 폭증 문서화**: README + 코드 주석 (법령 5% 잔재 + 비망가 1,000원의 수학적 불가피).
 
@@ -237,7 +273,7 @@ core 자체 float 리터럴에서 `round(rate × 1000)`으로 복원 — vcore �
 다음 파일들은 **절대 수정 금지**입니다:
 
 ```
-dep_cal/core/
+core/
 ├── dep_common.py          # 공통 데이터 구조 및 유틸리티
 ├── dep_tang_engine.py     # 유형자산 감가상각 계산 엔진
 ├── dep_intang_engine.py   # 무형자산 감가상각 계산 엔진
@@ -300,7 +336,7 @@ dep_cal/core/
 ### Step 2: 백업 생성
 ```bash
 # 전체 폴더 백업
-zip -r dep_cal_backup_YYYYMMDD.zip dep_cal/
+zip -r core_backup_YYYYMMDD.zip core/
 ```
 
 ### Step 3: 수정 및 테스트

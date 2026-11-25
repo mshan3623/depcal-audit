@@ -22,17 +22,7 @@ core·vcore 어느 쪽에도 의존하지 않는 제3의 기준을 고정한다.
 """
 from vcore import declining_balance, capex, disposal
 from vcore.monthly_schedule import monthly_schedule, monthly_events
-from core.depreciation_engine import calculate_depreciation_enhanced
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
 
-
-def _core_yearly_declining(fye=12, **kw):
-    fin = AssetFinancials(cost=100_000_000, life_in_years=5, start_date="2026-01-15",
-                          method=DepreciationMethod.DECLINING_BALANCE, **kw)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=fye)
-    return [(s.year, s.months_count, s.yearly_depreciation,
-             s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
 
 # (fiscal_year, months, depreciation, accumulated, book_value) — 손계산 확정값
 GOLDEN_YEARLY = [
@@ -48,16 +38,6 @@ GOLDEN_TERMINAL_MONTHS = [756_938] * 11 + [756_939]
 def test_vcore_declining_yearly_matches_handcalc():
     rows = declining_balance.schedule(100_000_000, 5, 2026, 1, 12)
     got = [(r.fiscal_year, r.months, r.depreciation, r.accumulated, r.book_value) for r in rows]
-    assert got == GOLDEN_YEARLY
-
-
-def test_core_declining_yearly_matches_handcalc():
-    fin = AssetFinancials(cost=100_000_000, life_in_years=5, start_date="2026-01-15",
-                          method=DepreciationMethod.DECLINING_BALANCE)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=12)
-    got = [(s.year, s.months_count, s.yearly_depreciation,
-            s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
     assert got == GOLDEN_YEARLY
 
 
@@ -101,16 +81,6 @@ def test_vcore_declining_yearly_fye3_matches_handcalc():
     assert got == GOLDEN_YEARLY_FYE3
 
 
-def test_core_declining_yearly_fye3_matches_handcalc():
-    fin = AssetFinancials(cost=100_000_000, life_in_years=5, start_date="2026-01-15",
-                          method=DepreciationMethod.DECLINING_BALANCE)
-    info = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
-    r = calculate_depreciation_enhanced(fin, info, fiscal_year_end_month=3)
-    got = [(s.year, s.months_count, s.yearly_depreciation,
-            s.accumulated_depreciation, s.ending_book_value) for s in r.yearly_summary]
-    assert got == GOLDEN_YEARLY_FYE3
-
-
 def test_vcore_declining_terminal_months_fye3_match_handcalc():
     """임의 결산월에서도 종료해(9개월) 잔재가 월할 균등배분된다."""
     cal = monthly_schedule(100_000_000, 5, 2026, 1, 3, declining=True)
@@ -143,11 +113,6 @@ def test_vcore_declining_capex_matches_handcalc():
     assert got[-1][4] == 1_000                           # 최종 장부가 = 비망가
 
 
-def test_core_declining_capex_matches_handcalc():
-    got = _core_yearly_declining(increase_date="2027-06-10", increase_amount=30_000_000)
-    assert got == GOLDEN_CAPEX
-
-
 # ── 정률 부분양도 단독 ─────────────────────────────────────────────────────
 # 케이스: 1억/5년(0.451)/12월결산/2026-01 취득, 2027-06 부분양도 4,000만(더존식 양도월 포함).
 # 컨벤션: remaining_ratio=1−양도액/원가=0.6. 양도월말 누계·장부가를 비율 분배(누계=round,
@@ -170,11 +135,6 @@ def test_vcore_declining_partial_disposal_matches_handcalc():
     assert got[0][2] == 45_100_000                       # 양도 전 해는 단순 정률과 동일
     assert got[-1][3] + got[-1][4] == 60_000_000         # 누계+장부가 = 잔존원가(원가−양도액)
     assert got[-1][4] == 600   # 잔류분 비망가 = 1,000 × 잔류비율
-
-
-def test_core_declining_partial_disposal_matches_handcalc():
-    got = _core_yearly_declining(disposal_date="2027-06-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_PARTIAL
 
 
 # ── 정률 부분양도 단독 · 임의 결산월(3월) (TRUTH_MATRIX △임의월 해소) ─────────
@@ -200,11 +160,6 @@ def test_vcore_declining_partial_disposal_fye3_matches_handcalc():
     assert got[:2] == GOLDEN_YEARLY_FYE3[:2]             # 양도 전 = 정률 단순 3월(외부 앵커)
     assert got[-1][3] + got[-1][4] == 60_000_000         # 누계+장부가 = 잔존원가(원가−양도액)
     assert got[-1][4] == 600   # 잔류분 비망가 = 1,000 × 잔류비율
-
-
-def test_core_declining_partial_disposal_fye3_matches_handcalc():
-    got = _core_yearly_declining(fye=3, disposal_date="2027-06-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_PARTIAL_FYE3
 
 
 # ── 정률 CAPEX + 부분양도 조합 (vcore 단독) ────────────────────────────────
@@ -246,14 +201,6 @@ def test_vcore_declining_capex_then_partial_matches_handcalc():
     assert got[-1][3] == 692   # 잔류분 비망가 = 1,000 × 잔류비율
 
 
-def test_core_declining_capex_then_partial_matches_handcalc():
-    """core 정률 capex+부분양도: 음수버그 수정 + vcore 위임으로 손계산 골든과 1원 일치."""
-    got = _core_yearly_declining(increase_date="2027-06-10", increase_amount=30_000_000,
-                                 disposal_date="2028-07-01", disposal_amount=40_000_000)
-    expect = [(y, 12, dep, acc, book) for (y, dep, acc, book) in GOLDEN_CAPEX_PARTIAL]
-    assert got == expect
-
-
 # ── 정률 CAPEX + 전체양도 조합 ─────────────────────────────────────────────
 # 케이스: 1억/5년/12월결산/2026-01 취득, 2027-06 +3,000만, 2028-07 전체양도(더존식 양도월 포함).
 # 전체양도 = capex 적용 월벡터를 양도월(2028-07)까지 절단. 종료해 없음(미완료 구간, settle 미적용).
@@ -284,12 +231,6 @@ def test_vcore_declining_capex_then_full_disposal_matches_handcalc():
     assert got[-1][3] + got[-1][4] == 130_000_000            # 양도월까지 누계+장부 = basis
 
 
-def test_core_declining_capex_then_full_disposal_matches_handcalc():
-    got = _core_yearly_declining(increase_date="2027-06-10", increase_amount=30_000_000,
-                                 disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_CAPEX_FULL
-
-
 # ── 정률 임의 결산월(3월) + CAPEX (부분월 × ratio 동시) ─────────────────────
 # 케이스: 1억/5년/3월결산/2026-01 취득, 2027-06 +3,000만. 첫해 부분월(3개월)과 capex
 # ratio가 동시에 작동하는 가장 복잡한 조합. 3월결산 회계연도 경계 + capex는 FY2028
@@ -312,11 +253,6 @@ def test_vcore_declining_capex_fye3_matches_handcalc():
     assert got == GOLDEN_CAPEX_FYE3
     assert got[-1][3] + got[-1][4] == 130_000_000        # 누계+장부가 = basis
     assert got[-1][4] == 1_000                           # 최종 비망가
-
-
-def test_core_declining_capex_fye3_matches_handcalc():
-    got = _core_yearly_declining(fye=3, increase_date="2027-06-10", increase_amount=30_000_000)
-    assert got == GOLDEN_CAPEX_FYE3
 
 
 # ── 정률 임의 결산월(3월) + CAPEX + 양도 조합 (△임의월 빈칸 해소) ────────────
@@ -364,12 +300,6 @@ def test_vcore_declining_capex_then_partial_fye3_matches_handcalc():
     assert got[-1][4] == 692   # 잔류분 비망가 = 1,000 × 잔류비율
 
 
-def test_core_declining_capex_then_partial_fye3_matches_handcalc():
-    got = _core_yearly_declining(fye=3, increase_date="2027-06-10", increase_amount=30_000_000,
-                                 disposal_date="2028-07-01", disposal_amount=40_000_000)
-    assert got == GOLDEN_CAPEX_PARTIAL_FYE3
-
-
 # 전체양도: 월벡터를 양도월(2028-07)까지 절단. 종료해 없음(미완료), 비망가 없음.
 # FY2029(2028.04~2029.03)는 양도로 4개월(2028.04~07)만 남는다.
 # 무결성(절단 항등): 양도월까지 누계+장부 = basis(원가+증가) = 130,000,000.
@@ -391,12 +321,6 @@ def test_vcore_declining_capex_then_full_disposal_fye3_matches_handcalc():
     assert got[-1][1] == 4                               # FY2029 = 2028.04~07 4개월 절단
     assert got[-1][3] + got[-1][4] == 130_000_000        # 절단 항등: 누계+장부 = basis
     assert got[-1][4] != 1_000                           # 전체양도엔 비망가 없음
-
-
-def test_core_declining_capex_then_full_disposal_fye3_matches_handcalc():
-    got = _core_yearly_declining(fye=3, increase_date="2027-06-10", increase_amount=30_000_000,
-                                 disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_CAPEX_FULL_FYE3
 
 
 # ── 정률 전체양도 단독 (TRUTH_MATRIX ❗빈칸 해소) ─────────────────────────────
@@ -425,11 +349,6 @@ def test_vcore_declining_full_disposal_matches_handcalc():
     assert got[-1][4] != 1_000                           # 전체양도엔 비망가 없음
 
 
-def test_core_declining_full_disposal_matches_handcalc():
-    got = _core_yearly_declining(disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_DECLINING_FULL
-
-
 # 3월결산: 양도 2028-07은 FY2029(2028.04~2029.03) 4번째 달 → 4개월 절단.
 GOLDEN_DECLINING_FULL_FYE3 = [
     (2026,  3, 11_275_000, 11_275_000, 88_725_000),   # = GOLDEN_YEARLY_FYE3[0]
@@ -446,11 +365,6 @@ def test_vcore_declining_full_disposal_fye3_matches_handcalc():
     assert got[-1][1] == 4                               # 4개월 절단
     assert got[-1][3] + got[-1][4] == 100_000_000        # 절단 항등
     assert got[-1][4] != 1_000                           # 비망가 없음
-
-
-def test_core_declining_full_disposal_fye3_matches_handcalc():
-    got = _core_yearly_declining(fye=3, disposal_date="2028-07-01", disposal_amount=0)
-    assert got == GOLDEN_DECLINING_FULL_FYE3
 
 
 # ── 정률 단순 · 임의 결산월 6월·9월 (P-d: 3월 외 임의월 골든 부재 해소) ──────
@@ -485,10 +399,6 @@ def test_vcore_declining_simple_fye6_matches_handcalc():
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
 
 
-def test_core_declining_simple_fye6_matches_handcalc():
-    assert _core_yearly_declining(fye=6) == GOLDEN_DECLINING_SIMPLE_FYE6
-
-
 def test_vcore_declining_simple_fye9_matches_handcalc():
     got = _vy_decl(declining_balance.schedule(100_000_000, 5, 2026, 1, 9))
     assert got == GOLDEN_DECLINING_SIMPLE_FYE9
@@ -496,6 +406,3 @@ def test_vcore_declining_simple_fye9_matches_handcalc():
     assert got[1][2] == int(66_175_000 * 0.451)              # 온전한 해 = 기초장부가 기준
     assert got[-1][3] == 99_999_000 and got[-1][4] == 1_000
 
-
-def test_core_declining_simple_fye9_matches_handcalc():
-    assert _core_yearly_declining(fye=9) == GOLDEN_DECLINING_SIMPLE_FYE9

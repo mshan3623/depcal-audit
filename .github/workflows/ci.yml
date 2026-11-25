@@ -7,15 +7,30 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # requires-python = ">=3.9" 의 하한·주 사용 버전·최신을 실제로 돌린다. 3.12만 돌리던 때
+        # 3.11+ 전용 문법이 들어와 3.9·3.10에서 수집이 깨져도 몰랐다(평가 2026-11-10 P4).
+        python-version: ["3.12", "3.13"]
+        os: [ubuntu-latest]
+        include:
+          # 3.9는 ubuntu-latest(26.04) 러너에 빌드가 없다 — 하한 검증만 24.04에서 돌린다.
+          - python-version: "3.9"
+            os: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: pyproject.toml   # 의존성 단일 진실원 (requirements.txt는 포워더)
+
+      - name: poppler-utils (별표4 PDF ↔ 상각률표 대조)
+        # pdftotext가 없으면 test_rate_table_statutory의 PDF 대조가 조용히 skip된다.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
 
       - name: 패키지 설치 (editable + 테스트/웹 extras)
         # requirements.txt가 아닌 패키지 설치로 돌린다 — pyproject.toml·패키지 경계가
@@ -25,7 +40,11 @@ jobs:
       - name: 패키지 경계 검증 (PYTHONPATH·cwd 비의존 import)
         # 저장소 밖 디렉터리에서 실행 — sys.path 조작에 기대는 import가 남아 있으면 실패한다.
         working-directory: ${{ runner.temp }}
-        run: python -c "import vcore.straight_line, vcore.declining_balance, core, depverify, asset_schedule_generator"
+        run: python -c "import vcore.straight_line, vcore.declining_balance, depverify, asset_schedule_generator"
+
+      - name: ruff (실행 엔진·검증기)
+        if: matrix.python-version == '3.12'
+        run: pip install ruff==0.15.5 && ruff check vcore depverify   # 버전 고정 — 새 버전의 규칙 추가로 CI가 깨지지 않게
 
       - name: pytest
         run: pytest -q

@@ -1,6 +1,7 @@
 """골든 가드: 실행 경로(vcore monthly_events) 산출 == core 레퍼런스 월별 산출.
 
-core는 동결된 oracle. 알려진 의도적 차이 2건만 예외로 다룬다:
+core는 박제된 oracle — 여기서 `core`는 박제 직전 core가 낸 값의 스냅샷(`core_snapshot`, 2026-11-19)이다.
+알려진 의도적 차이 2건만 예외로 다룬다:
   1. 양도월 규칙 — vcore는 더존식(양도월 포함). core(disposal_date 직전월 중단)와
      비교할 때 vcore 양도월 = core 월 - 1 매핑.
   2. 무형 종료연도 월 분배 — vcore는 유형 정액과 통일(균등 분배). 연총액은 동일하므로
@@ -10,21 +11,20 @@ from collections import defaultdict
 
 import pytest
 
-from core.depreciation_engine import calculate_depreciation_enhanced
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
+from core_snapshot import reference
 from vcore.monthly_schedule import monthly_events
 
 COST, LIFE = 10_000_000, 5
-_INFO = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
+
+
+class DepreciationMethod:        # 스냅샷의 method 키 (core enum 자리)
+    STRAIGHT_LINE, DECLINING_BALANCE, INTANGIBLE = "straight_line", "declining_balance", "intangible"
 
 
 def _core_monthly(menum, start, fye, disposal=None, disposal_amount=0, increase=None, inc_amount=0):
-    fin = AssetFinancials(cost=COST, life_in_years=LIFE, start_date=start, method=menum,
-                          disposal_date=disposal, disposal_amount=disposal_amount,
-                          increase_date=increase, increase_amount=inc_amount)
-    r = calculate_depreciation_enhanced(fin, _INFO, fiscal_year_end_month=fye)
-    return [(m.year, m.month, m.numeric_depreciation, m.accumulated_depreciation, m.book_value)
-            for m in r.schedule]
+    return reference("monthly", menum, COST, LIFE, start, fye,
+                     increase=(inc_amount, increase) if increase else None,
+                     disposal=(disposal_amount, disposal) if disposal else None)
 
 
 def _vcore_monthly(declining, acq, fye, inc=None, disp=None):
@@ -81,11 +81,8 @@ def test_golden_partial_disposal_after_natural_end(declining):
     vc = [(r.fiscal_year, r.depreciation, r.accumulated, r.book_value)
           for r in vfn(COST, 4, 2026, 4, 3_000_000, 2031, 6, 12)]
     menum = DepreciationMethod.DECLINING_BALANCE if declining else DepreciationMethod.STRAIGHT_LINE
-    fin = AssetFinancials(cost=COST, life_in_years=4, start_date="2026-04-15", method=menum,
-                          disposal_date="2031-06-01", disposal_amount=3_000_000)
-    r = calculate_depreciation_enhanced(fin, _INFO, fiscal_year_end_month=12)
-    cc = [(s.year, s.yearly_depreciation, s.accumulated_depreciation, s.ending_book_value)
-          for s in r.yearly_summary]
+    cc = [(y, dep, acc, book) for y, _, dep, acc, book in
+          reference("yearly", menum, COST, 4, "2026-04-15", 12, disposal=(3_000_000, "2031-06-01"))]
     assert vc == cc
     assert cc[-1] == (2031, 0, 6_999_300, 700)          # 처분행: 잔류분 비망가 안분
 
@@ -145,13 +142,11 @@ def test_golden_intangible_byeolpyo4_unified():
     from collections import defaultdict
     from vcore import intangible
 
-    def core_yearly(**kw):
-        fin = AssetFinancials(cost=12_000_000, life_in_years=6, start_date="2026-01-15",
-                              method=DepreciationMethod.INTANGIBLE, **kw)
-        r = calculate_depreciation_enhanced(fin, _INFO, fiscal_year_end_month=12)
+    def core_yearly(disposal=None):
         y = defaultdict(int)
-        for m in r.schedule:
-            y[m.year] += m.numeric_depreciation
+        for year, _, amount, _, _ in reference("monthly", DepreciationMethod.INTANGIBLE, 12_000_000, 6,
+                                               "2026-01-15", 12, disposal=disposal):
+            y[year] += amount
         return sorted(y.items())
 
     # 단순: 1년차 별표4 1,992,000 (1/6=2,000,000 아님)
@@ -159,6 +154,6 @@ def test_golden_intangible_byeolpyo4_unified():
     assert cs[0][1] == 1_992_000
     assert cs == [(r.fiscal_year, r.depreciation) for r in intangible.schedule(12_000_000, 6, 2026, 1, 12)]
     # 부분양도
-    cp = core_yearly(disposal_date="2028-06-01", disposal_amount=3_000_000)
+    cp = core_yearly(disposal=(3_000_000, "2028-06-01"))
     assert cp == [(r.fiscal_year, r.depreciation)
                   for r in intangible.schedule_partial_disposal(12_000_000, 6, 2026, 1, 3_000_000, 2028, 6, 12)]

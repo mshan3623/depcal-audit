@@ -93,6 +93,7 @@ cleanup_thread.start()
 #: 파일명에 허용하지 않는 문자 — 경로 분리자, 윈도우 예약문자, 상위 디렉터리 참조
 _FORBIDDEN_IN_NAME = set('<>:"/\\|?*')
 _MAX_NAME_LEN = 80
+_MAX_NAME_BYTES = 180      # 접두·시각·고유번호·확장자(약 45바이트)를 더해도 255바이트 안
 
 
 def _whole(value, name: str) -> int:
@@ -127,6 +128,8 @@ def _sanitize_asset_name(raw) -> str:
     )
     cleaned = cleaned.replace("..", "").lstrip(".")
     cleaned = cleaned[:_MAX_NAME_LEN]
+    # 파일명 한도는 글자가 아니라 255바이트다 — 한글은 글자당 3바이트라 71자부터 저장이 실패(500)했다
+    cleaned = cleaned.encode("utf-8")[:_MAX_NAME_BYTES].decode("utf-8", "ignore")
     return cleaned or "asset"
 
 

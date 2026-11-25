@@ -11,13 +11,12 @@ requires-python = ">=3.9"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Han Myeong Su" }]
 
-# 계산 엔진(core·vcore)은 순수 표준 라이브러리다. 아래는 대장 입출력(xlsx)과
+# 계산 엔진(vcore)은 순수 표준 라이브러리다. 아래는 대장 입출력(xlsx)과
 # 웹 UI용 — 엔진만 쓰려면 optional-dependencies 없이도 동작한다.
 # pandas는 depverify(대장 리더)가 쓴다. `depverify` 콘솔 스크립트가 기본 설치되므로 기본 의존성이어야
 # 한다 — test extra에만 있어서 `pip install` 직후 `depverify`가 ImportError로 죽었다(감사 2026-09-23).
 dependencies = [
     "openpyxl>=3.0.0",
-    "python-dateutil>=2.8.0",
     "pandas>=1.5.0",
 ]
 
@@ -34,10 +33,15 @@ depverify = "depverify.__main__:main"
 version = { attr = "vcore.__version__" }
 
 [tool.setuptools]
-# core = 봉인된 레퍼런스 오라클, vcore = 실행 엔진, depverify = 대장 검증 파이프라인.
+# vcore = 실행 엔진, depverify = 대장 검증 파이프라인. 옛 레퍼런스 오라클 core는 박제해
+# archive/core/에 두고 설치하지 않는다(2026-11-19).
 # asset_schedule_generator는 엑셀 상각명세서 생성기(웹·CLI 공용 진입점).
-packages = ["core", "vcore", "depverify"]
+packages = ["vcore", "depverify"]
 py-modules = ["asset_schedule_generator"]
+
+[tool.ruff.lint]
+# 실제 결함(문법·미정의 이름·미사용 import)만 게이트로 건다. 스타일 규칙은 넣지 않는다.
+select = ["E4", "E7", "E9", "F"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "tests_vector"]

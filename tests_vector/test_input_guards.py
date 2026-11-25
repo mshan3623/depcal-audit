@@ -6,12 +6,9 @@
 """
 import pytest
 
-from core.depreciation_engine import calculate_depreciation_enhanced
-from core.dep_common import AssetFinancials, AssetInfo, DepreciationMethod
 from vcore import capex, disposal, monthly_schedule, separate_asset
 from vcore import declining_balance, straight_line
 
-_INFO = AssetInfo(asset_id="A", asset_name="자산", asset_category="비품")
 
 
 @pytest.mark.parametrize("declining", [False, True])
@@ -38,18 +35,6 @@ def test_capex_at_or_before_acquisition_raises(declining):
         fn(1_000_000, 5, 2020, 1, 500_000, 2020, 1)        # 증가월 = 취득월 (k=0)
     with pytest.raises(ValueError):
         fn(1_000_000, 5, 2020, 6, 500_000, 2020, 1)        # 증가월 < 취득월 (k<0)
-
-
-def test_intangible_capex_supported_via_vcore():
-    """무형 + capex: vcore(별표4 정액)로 위임 지원. 증가액 반영(누락 아님) + 최종 비망가."""
-    fin = AssetFinancials(cost=10_000_000, life_in_years=5, start_date="2026-04-15",
-                          method=DepreciationMethod.INTANGIBLE,
-                          increase_date="2027-06-10", increase_amount=3_000_000)
-    r = calculate_depreciation_enhanced(fin, _INFO, fiscal_year_end_month=12)
-    assert r.schedule, "무형 capex가 지원돼야 함(빈 스케줄 아님)"
-    total = sum(m.numeric_depreciation for m in r.schedule)
-    assert total == 12_999_000, "증가액 반영: (1,000만+300만)−비망가 1,000"
-    assert r.schedule[-1].book_value == 1_000
 
 
 # ── vcore 진입점 공통 가드 (정밀 분석 2026-07-10, P-b) ──────────────────
@@ -168,35 +153,3 @@ def test_separate_asset_time_guards(declining):
     rows = separate_asset.schedule_separate_asset(12_000_000, 5, 2020, 4, 2_000_000, 2030,
                                                   declining=declining)
     assert rows == [], "내용연수 종료(2025) 후 연도는 추가 상각이 없어야 함"
-
-
-# ── core 경계: 조용한 기본값 대체 금지 (정밀 분석 2026-07-10, P-c) ──────
-
-def _common_data(**overrides):
-    # asset_code가 없으면 AssetInfo.__post_init__이 '자산코드는 필수입니다'로 먼저 막아,
-    # 정작 검사 대상인 날짜 가드까지 실행이 닿지 못한다(감사 G14: 공허 통과).
-    base = {'asset_code': 'A001',
-            'asset_type': '유형자산', 'asset_name': '테스트자산', 'useful_life': 5,
-            'beginning_amount': 12_000_000, 'acquisition_date': '2020-04-15',
-            'depreciation_method': '정액법'}
-    base.update(overrides)
-    return base
-
-
-def test_invalid_acquisition_date_raises_not_default():
-    """잘못된 취득일자를 '2020-01-01' 기본값으로 조용히 대체하면 수년치 스케줄이 왜곡됨 →
-    변환은 ValueError, 공통 포맷 진입점은 calculation_success=False로 명시 실패해야 한다."""
-    from core.depreciation_engine import (calculate_from_common_format,
-                                     convert_common_data_to_financials)
-    with pytest.raises(ValueError):
-        convert_common_data_to_financials(_common_data(acquisition_date='2020-13-99'))
-    r = calculate_from_common_format(_common_data(acquisition_date='날짜아님'), target_year=2022)
-    assert r['calculation_success'] is False
-    assert r['phase3_depreciation'] == 0
-
-
-def test_conversion_failure_no_dummy_asset():
-    """변환 실패 시 더미 자산(cost=1, life=5) 반환 금지 — 예외 전파로 명시 실패."""
-    from core.depreciation_engine import convert_common_data_to_financials
-    with pytest.raises(ValueError):
-        convert_common_data_to_financials({})       # 필수 필드 전부 누락

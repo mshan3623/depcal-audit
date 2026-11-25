@@ -190,8 +190,8 @@ class AssetInput:
         if self.disposal_date and self.increase_date:
             try:
                 if (datetime.strptime(self.increase_date, "%Y-%m-%d")
-                        > datetime.strptime(self.disposal_date, "%Y-%m-%d")):
-                    return False, "증가일자(자본적지출)는 처분일자보다 이후일 수 없습니다"
+                        >= datetime.strptime(self.disposal_date, "%Y-%m-%d")):
+                    return False, "증가일자(자본적지출)는 처분일자보다 앞서야 합니다"
             except ValueError:
                 pass          # 형식 오류는 위의 개별 검증이 이미 잡는다
 
@@ -204,8 +204,17 @@ class AssetInput:
             if self.acquisition_cost <= self.disposal_amount < basis:
                 return False, (
                     f"자본적지출이 있어 처분금액은 통합 취득원가({basis:,}원) 기준입니다. "
-                    f"전부양도면 처분금액을 비우거나 {basis:,}원 이상으로, "
+                    f"전부양도면 처분금액을 비우거나 {basis:,}원으로, "
                     f"부분양도면 {self.acquisition_cost:,}원 미만으로 지정하세요")
+
+        # 처분금액이 통합 취득원가를 넘는 것은 입력 오류다(매각대금을 적은 경우가 흔하다). 종전엔
+        # 조용히 전부양도로 처리했다 — 값을 고쳐 읽지 않고 되묻는다. 같은 금액은 전부양도다.
+        if self.disposal_date and self.disposal_amount is not None:
+            basis = self.acquisition_cost + (self.increase_amount or 0)
+            if self.disposal_amount > basis:
+                return False, (
+                    f"처분금액({self.disposal_amount:,}원)이 취득원가({basis:,}원)보다 큽니다. 처분금액은 "
+                    f"매각대금이 아니라 처분하는 부분의 취득원가입니다 — 전부 처분이면 비우세요")
 
         # 결산월 검증
         if not isinstance(self.fiscal_year_end_month, int) or not (1 <= self.fiscal_year_end_month <= 12):
@@ -369,7 +378,7 @@ class ExcelGenerator:
 
             # 자산명은 사용자 입력이다 — 경로 구분자·상위참조가 섞이면 output 밖에 쓴다
             safe_name = re.sub(r'[^\w가-힣.-]+', '_', self.asset_input.asset_name).strip('._') or "자산"
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")   # 같은 초 두 번 실행이 덮어썼다
             filename = f"감가상각스케줄_{safe_name[:60]}_{timestamp}.xlsx"
             output_path = os.path.join(output_dir, filename)
 
@@ -454,6 +463,7 @@ class ExcelGenerator:
             ("취득 정보", "취득일자", self.asset_input.acquisition_date, "YYYY-MM-DD 형식"),
             ("", "취득원가", self.asset_input.acquisition_cost, "원"),
             ("", "내용연수", self.asset_input.useful_life, "년"),
+            ("", "결산월", self.asset_input.fiscal_year_end_month, "월"),
             ("", "", "", ""),
             ("계산 정보", "잔존가액", 0, "원"),
             ("", "비망가액", self._memorandum(),

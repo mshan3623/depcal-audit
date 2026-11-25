@@ -434,3 +434,74 @@ def test_retained_memorandum_still_matches_and_intangible_needs_full_prior():
     # 무형: 표시는 비망인데 전기말누계가 모자라면 일치가 아니다
     v = verify_asset(_asset(**held, intang=True, exp_acc=0, prev_acc=5_000_000))
     assert v.status == "차이" and v.d_acc == 4_999_000
+
+
+# ── 등록부 「라」 하급 결함 정리 (2026-11-25) ─────────────────────────────────
+
+def _disposed(**over):
+    """12,000,000 / 5년 / 2022-04 취득, 2024-06 양도 — 누계는 엔진 값, 장부가는 0(자산 제거)."""
+    from vcore.disposal import schedule_full_disposal
+    cur = schedule_full_disposal(12_000_000, 5, 2022, 4, 2024, 6, 12)[-1]
+    return _asset(**{**dict(disposed=True, disp_y=2024, disp_m=6, exp_dep=cur.depreciation,
+                            exp_acc=cur.accumulated, exp_bk=0,
+                            prev_acc=cur.accumulated - cur.depreciation), **over})
+
+
+def test_disposed_row_book_value_is_checked_against_zero():
+    """양도 행 장부가를 직접 대조한다. 종전엔 누계 차이의 부호 반전이라 장부가 열을 읽지 않았다."""
+    assert verify_asset(_disposed()).status == "일치"
+    v = verify_asset(_disposed(exp_bk=5_400_000))
+    assert v.status == "차이" and (v.d_dep, v.d_acc, v.d_bk) == (0, 0, -5_400_000)
+
+
+def test_acquisition_after_fiscal_year_is_unverifiable_not_match():
+    """취득이 검증 연도 뒤 — 0 / 0 / 원가여도 '일치'가 아니다(--fy 오지정이 통과로 보였다)."""
+    v = verify_asset(_asset(acq_y=2025, acq_m=3, exp_dep=0, exp_acc=0, exp_bk=12_000_000, prev_acc=0))
+    assert v.status == "검증불능" and "FY2024" in v.reason and "--fy" in v.reason
+
+
+def test_held_label_with_disposal_date_is_unverifiable():
+    a, bad = _read_row(**{"양도/폐기일": "2025-06-30"})
+    assert a is None and "구분모순" in bad[1]
+
+
+def test_negative_increase_is_unverifiable():
+    a, bad = _read_row(신규취득및증가=-1_000_000)
+    assert a is None and "음수증가" in bad[1]
+
+
+def test_new_acquisition_with_prior_accumulated_is_unverifiable():
+    a, bad = _read_row(취득일자="2025-03-01", 기초가액=0, 신규취득및증가=12_000_000,
+                       전기말상각누계액=500_000)
+    assert a is None and "해석모순" in bad[1]
+
+
+@pytest.mark.parametrize("cell", ["22-01-15", "01/02/2022", "2022년 1월 15일", "20220115"])
+def test_date_text_without_four_digit_year_first_is_not_guessed(cell):
+    """연·월·일 순서를 추정해야 하는 글자 날짜는 읽지 않는다 — 추정이 틀리면 개시월이 바뀐다."""
+    a, bad = _read_row(취득일자=cell)
+    assert a is None and "모호한날짜셀" in bad[1]
+
+
+@pytest.mark.parametrize("cell", ["2022-04-01", "2022/4/1", "2022.04.01", "2022-04-01 00:00:00"])
+def test_iso_like_date_text_is_read(cell):
+    a, bad = _read_row(취득일자=cell)
+    assert bad is None and (a["acq_y"], a["acq_m"]) == (2022, 4)
+
+
+def test_date_cell_accepts_timestamp_objects():
+    import pandas as pd
+    a, bad = _read_row(취득일자=pd.Timestamp("2022-04-01"))
+    assert bad is None and (a["acq_y"], a["acq_m"]) == (2022, 4)
+
+
+def test_mapping_file_content_hash_is_in_provenance(tmp_path):
+    """같은 이름의 매핑 파일도 내용이 바뀌면 재현성 정보가 달라진다."""
+    from depverify.provenance import collect
+    m = tmp_path / "map.json"
+    m.write_text('{"life": "연수"}', encoding="utf-8")
+    first = collect(str(m), 2025, 12, 0, mapping_path=str(m))["컬럼 매핑"]
+    m.write_text('{"life": "내용연수"}', encoding="utf-8")
+    second = collect(str(m), 2025, 12, 0, mapping_path=str(m))["컬럼 매핑"]
+    assert first.startswith("map.json (SHA-256 ") and first != second
+    assert collect(str(m), 2025, 12, 0)["컬럼 매핑"] == "더존 표준 레이아웃"

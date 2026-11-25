@@ -76,7 +76,9 @@ def collect(ledger_path: str, fy: int, fye: int, tolerance: int,
         "검증 회계연도": f"FY{fy}",
         "결산월": f"{fye}월",
         "시트": str(sheet),
-        "컬럼 매핑": os.path.basename(mapping_path) if mapping_path else "더존 표준 레이아웃",
+        # 매핑 파일은 어느 열을 읽을지를 바꾼다 — 이름만 적으면 내용이 바뀐 같은 이름을 구별 못 한다
+        "컬럼 매핑": (f"{os.path.basename(mapping_path)} (SHA-256 {file_digest(mapping_path)})"
+                    if mapping_path else "더존 표준 레이아웃"),
         "상각률 근거": "법인세법 시행규칙 [별표 4] (vcore/rate_table.py — 법령 PDF 대조 고정)",
         "허용차 설정": (f"±{tolerance:,}원 (감사인 설정)" if tolerance
                         else "0원 — 원단위 완전일치"),

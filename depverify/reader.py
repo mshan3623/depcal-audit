@@ -124,6 +124,10 @@ class AmbiguousDateCell(ValueError):
     """날짜 칸이 숫자다. pandas는 이를 epoch로 읽어 1970-01-01을 만든다."""
 
 
+# 더존 대장의 날짜 셀은 'YYYY-MM-DD' 글자다(실대장 5개 실측). 구분자 변형과 시각 꼬리까지만 받는다.
+_ISO_DATE = re.compile(r"\d{4}[-./]\d{1,2}[-./]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?")
+
+
 def _date_cell(v, label: str):
     """날짜 셀 해석 — 숫자 셀은 추정하지 않고 거부한다 (감사 G24).
 
@@ -139,6 +143,11 @@ def _date_cell(v, label: str):
     # (감사 2026-09-23 M3). 그 행만 필드결손으로 남긴다.
     if _blank(v):
         raise ValueError(f"{label} 공백")
+    # 글자 셀은 연도 4자리가 앞에 오는 형식만 읽는다. `pd.to_datetime("22-01-15")`·("01/02/2022")는
+    # 연·월·일 순서를 추정해 조용히 다른 달을 만든다 — 상각 개시월이 바뀌는 추정은 하지 않는다.
+    if isinstance(v, str) and not _ISO_DATE.fullmatch(v.strip()):
+        raise AmbiguousDateCell(
+            f"{label} '{v.strip()}' — 연·월·일 순서를 확정할 수 없습니다. YYYY-MM-DD로 바꾼 뒤 다시 실행하세요")
     return pd.to_datetime(v)
 
 
@@ -408,6 +417,10 @@ def _row_to_asset(row, cols, fy: int, fye: int) -> Tuple[Optional[dict], Optiona
         # 공란 = 보유로 보면 양도 자산이 '차이 Δ장부 +1,000'처럼 오도적 사유로 뜬다(감사 2026-09-23)
         return None, (ident, "구분공란-양도일있음(양도/보유 판별 불가)")
     disposed = label in DISPOSED_LABELS
+    if not disposed and not _blank(row.get(cols["disposal_date"])):
+        # 보유 라벨인데 양도일이 있다 — 날짜를 무시하고 보유로 재계산하면 양도 자산이 12개월 상각
+        # 기준으로 대조된다. 어느 칸이 틀렸는지 도구가 고르지 않는다.
+        return None, (ident, f"구분모순({label}인데 양도/폐기일 있음 — 양도/보유 판별 불가)")
 
     try:
         base = _int_cell(row[cols["beginning"]], "기초가액")
@@ -426,6 +439,12 @@ def _row_to_asset(row, cols, fy: int, fye: int) -> Tuple[Optional[dict], Optiona
     except (KeyError, ValueError, TypeError) as e:
         return None, (ident, f"필드결손({e})")
 
+    if capex < 0:
+        # 음수 증가는 감액·부분양도 표시일 수 있으나 규약 실측이 없다 — 0으로 읽고 넘기지 않는다
+        return None, (ident, f"스코프외-음수증가(신규취득및증가 {capex:,} — 재계산 규칙 미확립)")
+    if base == 0 and capex > 0 and prev_acc != 0:
+        # 당기 신규취득은 전기말누계가 있을 수 없다. 종전엔 읽고 버려 신규로 재계산했다
+        return None, (ident, f"해석모순(기초가액 0·신규취득 {capex:,}인데 전기말상각누계액 {prev_acc:,})")
     if base > 0 and capex > 0:
         # 이월자산 + 당기 자본적지출: 대장에 증가월이 없어 재계산 불가 (V2 과제)
         return None, (ident, "스코프외-당기증가조합(증가월 미상)")

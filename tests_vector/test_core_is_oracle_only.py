@@ -1,4 +1,8 @@
-"""core는 테스트 전용 오라클이다 — 실행 경로가 core를 import하지 않음을 고정한다.
+"""core는 박제됐다 — 실행 경로도 테스트도 core를 import하지 않음을 고정한다.
+
+2026-11-19: core를 `archive/core/`로 옮기고 패키지 목록에서 뺐다(태그 `core-oracle-final`이 마지막
+현역 커밋). core가 유일한 기대값이던 격자는 스냅샷 픽스처로 남겼다(`core_snapshot`). 아래 배경은
+박제 전 단계(실행 경로만 core 없이 동작)의 기록이다.
 
 배경(2026-08-22 분석): core는 오래도록 "봉인된 레퍼런스"였지만 실제 지위가 모호했다.
 asset_schedule_generator가 core 타입 3개를 import하고 있었고, 그것을 쓰던
@@ -15,8 +19,8 @@ core의 지위는 이제 명확하다:
 장기 목표(core 박제)에서 멀어지는 변경이니 의도를 먼저 확인할 것. (b) 새 실행 경로
 모듈이 생겼는데 _RUNTIME_MODULES에 등록되지 않았다 — 목록을 갱신할 것.
 
-주의: 이 검사는 **core를 지워도 된다는 뜻이 아니다.** core를 치우면 동등성 회귀
-432건과 상각률표의 독립 증인이 함께 사라진다(test_rate_table_statutory 참조).
+주의(박제 전 기록): 이 검사는 **core를 지워도 된다는 뜻이 아니었다.** 동등성 회귀와 상각률표의
+독립 증인이 core에 걸려 있었다 — 박제 때 전자는 스냅샷으로 옮기고 후자는 내렸다.
 """
 import ast
 import os
@@ -76,3 +80,16 @@ def test_runtime_module_does_not_import_core(module):
     assert "core" not in roots, (
         f"{module}이 core를 import한다 — 실행 경로는 core 없이 동작해야 한다. "
         "의도한 변경이라면 이 테스트와 README의 엔진 레이어 설명을 함께 갱신할 것.")
+
+
+def test_nothing_outside_archive_imports_core():
+    """박제 뒤: archive/ 밖의 어떤 .py도(테스트 포함) core를 import하지 않는다."""
+    offenders = []
+    for root, dirs, files in os.walk(_ROOT):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("archive", "_archive", "__pycache__",
+                                                                          "build", "dist")]
+        for f in files:
+            if f.endswith(".py") and "core" in _imported_roots(os.path.join(root, f)):
+                offenders.append(os.path.relpath(os.path.join(root, f), _ROOT))
+    assert offenders == []
+    assert not os.path.exists(os.path.join(_ROOT, "core")), "core/는 archive/core/로 옮겼다"

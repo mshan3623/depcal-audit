@@ -1,15 +1,13 @@
-"""상각률표 3자 대조 — 법령 PDF ↔ vcore ↔ core (봉인된 오라클)
+"""상각률표 대조 — 법령 PDF ↔ 픽스처 ↔ vcore
 
 상각률표는 이 엔진에서 유일하게 '외부에서 주어진 사실'이다. 계산 로직은 골든 손계산과
 실데이터 대조가 지키지만, 표 자체는 지금까지 아무 테스트도 지키지 않았다 — 숫자 한 자리
 오타가 전 스위트를 통과한 채 실무 산출물에 들어갈 수 있었다(2026-08-22 감사 지적).
 
-3자 대조인 이유: vcore와 core는 같은 표를 **각자의 리터럴로** 들고 있다. 오라클이 검증
-대상과 데이터를 공유하면 오라클이 아니므로 일부러 합치지 않았다. 셋 중 어느 하나에
-오타가 들어가면 반드시 어긋난다.
+기준점은 법령 PDF와 그 전사본(픽스처)이다. core가 따로 들고 있던 리터럴 표(독립 증인)는 core
+박제(2026-11-19) 때 대조에서 내렸다 — 박제 직전까지 법령 표·vcore와 비트 단위로 같았다.
 
   법령 PDF ──(전사)──> fixtures/byeolpyo4_rates.tsv ──> vcore.rate_table  (정본)
-                                                  └──> core.dep_common    (독립 증인)
 """
 import os
 import shutil
@@ -18,14 +16,8 @@ import re
 
 import pytest
 
-from core.dep_common import (
-    STRAIGHT_LINE_RATES as CORE_SL,
-    DECLINING_BALANCE_RATES as CORE_DB,
-)
 from vcore.rate_table import (
     STATUTORY_PERMILLE,
-    STRAIGHT_LINE_RATES as VCORE_SL,
-    DECLINING_BALANCE_RATES as VCORE_DB,
     LIFE_YEARS_RANGE,
 )
 
@@ -59,23 +51,6 @@ def test_law_fixture_is_complete():
 def test_vcore_table_matches_law(life):
     """정본(vcore)이 법령 표와 1000분율 정수 단위로 일치한다."""
     assert STATUTORY_PERMILLE[life] == LAW[life], f"내용연수 {life}년 표 이탈"
-
-
-@pytest.mark.parametrize("life", sorted(LAW))
-def test_core_oracle_table_matches_law(life):
-    """독립 증인(봉인된 core)도 법령 표와 일치한다. vcore와 별개 리터럴이라 교차 검증이 된다."""
-    sl_permille, db_permille = LAW[life]
-    assert CORE_SL[life] == sl_permille / 1000, f"core 정액 {life}년 이탈"
-    assert CORE_DB[life] == db_permille / 1000, f"core 정률 {life}년 이탈"
-
-
-def test_vcore_and_core_agree_bitwise():
-    """두 벌이 float 비트 단위로 동일하다 — vcore가 정수에서 유도해도 core 리터럴과 같다.
-
-    이 등식이 깨지면 core를 오라클로 쓴 기존 1원 일치 회귀 전부가 의미를 잃는다.
-    """
-    assert VCORE_SL == CORE_SL
-    assert VCORE_DB == CORE_DB
 
 
 def test_life_years_range_matches_guards():
