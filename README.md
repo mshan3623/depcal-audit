@@ -17,6 +17,8 @@
 - **대장 파일은 PC 밖으로 나가지 않습니다.** 서버가 없습니다 — 이 저장소의 계산 엔진이 브라우저 안에서
   그대로 돕니다(Pyodide). 외부로 나가는 요청은 페이지 설정(CSP)으로 막혀 있습니다.
 - 처음이면 화면의 「샘플 대장으로 먼저 해 보기」를 눌러 보세요.
+- **더존이 아닌 프로그램의 대장**은 화면에서 내려받은 「표준 입력 양식」에 옮겨 적어 올리면 같은 검증을 합니다
+  (명령줄: `python -m depverify.standard_form 양식.xlsx`로 빈 양식을 만들고 `depverify 양식.xlsx --fy 2024`).
 - 직접 빌드: `python ci/build_webapp.py` → `python -m http.server -d dist/webapp 8000` (node·npm 필요).
   화면 원본은 `webapp/`, 화면과 명령줄이 함께 쓰는 진입점은 `depverify/api.py`입니다.
 
@@ -227,9 +229,19 @@ dep_vector/                        # DepCal 정본 (DepCal.git: vector 브랜치
 │   ├── disposal.py                #   전체/부분양도
 │   ├── intangible.py              #   무형자산(직접상각 = 별표4 정액)
 │   ├── projection.py  monthly.py  #   공유 골격(좌표변환·월별 빌더)
+├── depverify/                     # ⭐ 대장 검증기 — 대장 읽기 → vcore 재계산 → 판정 → 보고서
+│   ├── reader.py  standard_form.py #  더존 대장 리더 · 표준 입력 양식(더존 외 대장)
+│   ├── record.py                  #   표준 자산 레코드(리더와 판정 사이의 유일한 계약)
+│   ├── verdict.py  compliance.py  #   4분류 판정 · 적법성 점검
+│   ├── report.py  explain.py      #   검증 보고서(엑셀) · 판정 설명
+│   ├── api.py                     #   명령줄·브라우저판 공용 진입점
+├── webapp/                        # 브라우저판 화면 원본 (Pyodide — 서버 없이 PC 안에서 계산)
+├── ci/                            # 브라우저판 빌드 · 검증기 명령줄 스모크
 ├── archive/                       # 🧊 박제 — 옛 레퍼런스 엔진 core/와 전용 테스트 (import 안 됨)
 ├── depcal.py                      # CLI 인터페이스
+├── dep_cal_web.py  templates/     # Flask 웹 계산기
 ├── asset_schedule_generator.py    # Excel 스케줄 생성기
+├── legal/                         # 별표4 상각률표 법령 원문(PDF) — 상각률 대조 기준
 ├── tests/                         # 엑셀 생성기 시나리오·수치 정확성 테스트
 ├── tests_vector/                  # vcore 회귀 가드 (손계산 골든·법령 참조모델·core 스냅샷, 1원 일치)
 └── sample_data/                   # 실대장 검증 데이터 + 하네스 (고객 데이터 — private)

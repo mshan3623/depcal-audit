@@ -12,7 +12,7 @@
 <body>
 <header>
   <h1>고정자산관리대장 감가상각 검증</h1>
-  <p class="lead">더존 고정자산관리대장(엑셀)을 올리면 자산마다 감가상각비를 다시 계산해 대장 금액과 원 단위로 대조합니다.</p>
+  <p class="lead">더존 고정자산관리대장이나 표준 입력 양식(엑셀)을 올리면 자산마다 감가상각비를 다시 계산해 대장 금액과 원 단위로 대조합니다.</p>
   <p class="privacy"><strong>대장 파일은 이 PC 밖으로 나가지 않습니다.</strong> 계산은 전부 이 브라우저 안에서 이루어지고, 어디에도 전송·저장되지 않습니다.</p>
 </header>
 
@@ -21,10 +21,11 @@
     <h2 id="h-file">1. 대장 파일</h2>
     <div id="drop" tabindex="0" role="button" aria-describedby="drop-hint">
       <p class="drop-main">여기에 엑셀 파일(.xlsx)을 끌어다 놓거나 눌러서 고르세요</p>
-      <p id="drop-hint" class="hint">더존 「고정자산관리대장」을 엑셀로 내려받은 파일 그대로</p>
+      <p id="drop-hint" class="hint">더존 「고정자산관리대장」을 엑셀로 내려받은 파일 그대로, 또는 표준 입력 양식에 옮겨 적은 파일</p>
       <input id="file" type="file" accept=".xlsx" hidden>
     </div>
     <p class="hint">처음이라면 <button id="sample" type="button" class="link">샘플 대장으로 먼저 해 보기</button></p>
+    <p class="hint">더존이 아닌 프로그램의 대장은 <a id="template" href="sample/표준입력양식.xlsx" download>표준 입력 양식</a>에 옮겨 적어 올리세요. 칸마다 적는 법은 양식의 「작성안내」 시트에 있습니다.</p>
     <p id="engine" class="status" role="status">계산 엔진을 불러오는 중입니다…</p>
     <p id="file-error" class="error" role="alert" hidden></p>
     <form id="mapping" hidden>

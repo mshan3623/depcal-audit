@@ -20,7 +20,7 @@ DISCLAIMER = [
     "이 보고서는 감사인의 판단과 감사절차를 보조하는 참고자료이며, 그것을 대체하지 않습니다.",
     "'검증불능'은 문제없음이 아니라 '이 도구가 확인하지 못함'입니다 — 반드시 개별 확인하십시오.",
     "'허용차'는 일치가 아닙니다. 감사인이 설정한 범위 내라는 뜻이며 개별 확인 대상입니다.",
-    "검증 범위는 법인세법 [별표 4] 준용 상각(정액·정률·무형 직접상각)과 더존 대장 레이아웃에 한정됩니다.",
+    "검증 범위는 법인세법 [별표 4] 준용 상각(정액·정률·무형 직접상각)과 더존 대장·표준 입력 양식에 한정됩니다.",
     "범위 밖(별도 검토 필요): 세무조정(상각부인액·시인부족액), 감가상각의제, 업무용승용차 특례,",
     "  중고자산 수정내용연수, 상각방법 변경 신고, K-IFRS 회계상각, 사업연도 변경으로 12개월",
     "  미만 사업연도가 끼는 경우(§26⑧ 안분 — 신설법인 첫해는 정상 계산. 소멸법인 최종기 대장은",
@@ -38,6 +38,15 @@ _HEADERS = ["판정", "설명", "사유/비고", "자산코드", "자산명", "�
             "시스템 당기상각", "시스템 누계", "시스템 장부가"]
 
 
+def _with_ledger_note(a: dict, text: str) -> str:
+    """어댑터가 누계를 환산한 자산이면 대장 원문을 함께 적는다 — 조서와 대장을 맞대 보는 사람이 헷갈리지 않게."""
+    if "exp_acc_ledger" not in a:
+        return text
+    note = (f"[무형자산 누계: 대장 칸 원문 {a['exp_acc_ledger']:,}원(당기분) + 전기말상각누계액 "
+            f"{a['prev_acc']:,}원 = {a['exp_acc']:,}원으로 비교]")
+    return f"{text} {note}" if text else note
+
+
 def _rows(result: RunResult):
     items = sorted(result.items,
                    key=lambda it: _STATUS_ORDER.get(it[1].status, 9))
@@ -45,7 +54,7 @@ def _rows(result: RunResult):
         yield [
             v.status,
             # 사유 코드만으로는 조서를 읽는 사람이 뜻을 알기 어렵다 — 무슨 뜻이고 무엇을 확인할지를 옆에 적는다
-            explain(v.status, v.reason, v.d_dep, v.d_acc, v.d_bk),
+            _with_ledger_note(a, explain(v.status, v.reason, v.d_dep, v.d_acc, v.d_bk)),
             v.reason or v.note,
             a.get("asset_code", ""), a.get("asset_name", ""),
             f"{a['acq_y']}-{a['acq_m']:02d}" if "acq_y" in a else "",
@@ -70,8 +79,8 @@ def _compare_rows(result: RunResult):
 
     재계산 금액 = 대장 금액 + Δ(Δ = 재계산 − 대장). 검증불능은 재계산을 하지 못한 자산이라
     재계산·차이 칸을 비운다 — 0으로 채우면 '차이 없음'으로 읽힌다.
-    누계액·장부가액은 **대장의 표시 방식 그대로** 비교한다(판정과 같은 기준): 무형자산은 누계 칸에
-    당기분만, 전부 양도한 자산은 장부가 0.
+    누계액·장부가액은 판정과 같은 표준 뜻으로 비교한다: 누계는 진짜 누계(더존 무형자산은 누계 칸 원문이
+    당기분이라 전기말누계를 더한 값 — 원문은 자산별 시트 설명 열), 전부 양도한 자산은 장부가 0.
     """
     items = sorted(result.items, key=lambda it: _STATUS_ORDER.get(it[1].status, 9))
     for a, v in items:
@@ -114,7 +123,9 @@ def _write_compare_sheet(wb, result: RunResult) -> None:
         ws.append(total_row(f"검증불능 {len(skipped)}건 — 재계산하지 못함 (위 합계에 없음)", skipped, (8, 12, 15)))
     ws.append([])
     ws.append(["차이 = 회사(대장) 금액 − 재계산 금액. 상각비 차이가 양수(과대)면 회사가 더 많이, 음수(과소)면 더 적게 계상한 것입니다."])
-    ws.append(["상각누계액·장부가액은 대장의 표시 방식 그대로 비교합니다 — 무형자산은 누계 칸에 당기 상각분만 적히고, 전부 양도한 자산은 장부가액이 0입니다."])
+    ws.append(["'자산별' 시트의 Δ는 부호가 반대입니다(재계산 − 회사)."])
+    ws.append(["상각누계액은 무형자산도 진짜 누계로 비교합니다 — 더존 대장은 무형자산의 누계 칸에 당기 상각분만 적으므로 전기말상각누계액을 더한 금액입니다. 전부 양도한 자산은 장부가액이 0입니다."])
+    ws.append(["검증불능 행 가운데 대장에서 읽는 단계에 멈춘 자산은 대장 칸에 적힌 금액 그대로입니다(더존 무형자산이면 누계 칸이 당기 상각분)."])
     ws.append(["재계산 상각비는 법인세법 [별표 4] 상각률로 이 도구가 다시 계산한 당기 상각비입니다 — 세무조정·K-IFRS 금액이 아닙니다."])
     for col in "HIJKMNOPQR":
         for cell in ws[col][1:]:
@@ -214,7 +225,7 @@ def write_xlsx(result: RunResult, fy: int, out_path: str,
     ws2.append(["허용차 기준",
                 f"±{result.tolerance:,}원 (감사인 설정) — 일치 아님, 별도 분류"
                 if result.tolerance else "원단위 완전일치 (허용차 설정 없음)"])
-    ws2.append(["스코프", "법인세법 준용 상각(별표4)·더존 대장 — K-IFRS 자체 추정 상각 제외"])
+    ws2.append(["스코프", "법인세법 준용 상각(별표4)·더존 대장·표준 입력 양식 — K-IFRS 자체 추정 상각 제외"])
 
     # 출처(provenance) — 이 표가 어느 엔진·어느 파일에서 나왔는지. 재현성의 근거다.
     if meta:

@@ -43,9 +43,9 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: python -c "import vcore.straight_line, vcore.declining_balance, depverify, asset_schedule_generator"
 
-      - name: ruff (실행 엔진·검증기)
+      - name: ruff (저장소 전체 — 범위는 pyproject)
         if: matrix.python-version == '3.12'
-        run: pip install ruff==0.15.5 && ruff check vcore depverify   # 버전 고정 — 새 버전의 규칙 추가로 CI가 깨지지 않게
+        run: pip install ruff==0.15.5 && ruff check .   # 버전 고정 — 새 버전의 규칙 추가로 CI가 깨지지 않게
 
       - name: pytest
         run: pytest -q

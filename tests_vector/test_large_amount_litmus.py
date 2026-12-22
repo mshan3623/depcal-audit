@@ -5,9 +5,10 @@
 A-4 = 그 프로브의 상시화. 실무 금액대(≤10⁹)와 소액 대역은
 `test_schedule_invariants.py`가 이미 덮으므로 여기서는 그 위 대역만 본다.
 
-이 대역이 위험한 이유는 상각률·안분비율이 float이기 때문이다. 특히 부분양도 누계 안분
+이 대역이 위험했던 이유는 상각률·안분비율이 float였기 때문이다. 특히 부분양도 누계 안분
 (`disposal.py`)은 `prev.acc * disposal_amount / cost`라 중간곱이 10³⁰까지 커진다.
-float 유효자릿수(53비트 ≈ 9×10¹⁵)를 넘으면 1원이 조용히 갈린다.
+float 유효자릿수(53비트 ≈ 9×10¹⁵)를 넘으면 1원이 조용히 갈린다. 지금 운영 안분
+(`disposal.disposal_split`)은 정수 산술이다(INC-13).
 
 여기서 고정하는 것은 두 층이다:
 
@@ -18,29 +19,27 @@ float 유효자릿수(53비트 ≈ 9×10¹⁵)를 넘으면 1원이 조용히 �
   (2) **안분 정확도** — (1)만으로는 부족하다. 부분양도의 양도분 누계는
       `disposal_book = 양도액 − disposal_accumulated`로 차감 정의되므로, 안분이
       1원 틀려도 닫힘 등식은 그대로 성립한다(구성상 자기정합). 즉 (1)은 안분 오차를
-      원리적으로 탐지할 수 없다. 그래서 float 결과를 **정수 정확 4사5입**과 직접
+      원리적으로 탐지할 수 없다. 그래서 운영 안분 결과를 **정수 정확 4사5입**과 직접
       대조한다.
 
-안분 정확도의 실측 경계(2026-07-29, 31,692조합/자릿수 격자):
+float 시절 안분 정확도의 실측 경계(2026-07-29, 31,692조합/자릿수 격자):
 
     1e9 0 / 1e11 0 / 1e12 0 / 1e13 0 | 1e14 5건(0.02%) / 1e15 42건(0.13%)
     / 1e16 1,007건(3.18%) / 1e17 8,587건(27.1%, 최대 4원)
 
-따라서 안분 정확도가 보장되는 대역은 **10¹³까지**이고, 이 파일은 거기까지만 exact를
-주장한다. 10¹⁴ 이상의 1원 오차는 별건(계획서 D8)으로 기록했다 — 가드도 없이 조용히
-어긋나므로 "조용한 오답 금지" 도크트린 위반이지만, 수정은 A-4 범위 밖이다.
+그때는 10¹³까지만 exact를 주장했다(10¹⁴ 이상은 계획서 D8). INC-13에서 안분이 정수
+산술로 바뀐 뒤에도 이 테스트는 운영에서 쓰지 않는 float 헬퍼(`round_half_up`)를 대조하고
+있었다 — 대상에 닿지 않는 테스트였다(외부 평가 2026-12-05, 헬퍼 삭제와 함께 정정).
+이제 운영 함수를 **전 대역(10¹⁵ 포함)**에서 대조한다 — float로 되돌아가면 10¹⁵에서 실패한다.
 """
 import pytest
 
 from vcore import capex, declining_balance as db, disposal, monthly, straight_line as sl
-from vcore.projection import MEMORANDUM, round_half_up
+from vcore.projection import MEMORANDUM
 
 # A-4가 지정한 대역. 10⁹는 test_schedule_invariants의 실무 상한과 맞물리는 이음매.
 MAGNITUDES = [10**9, 10**11, 10**13, 10**15]
 _MAG_IDS = ["1e9", "1e11", "1e13", "1e15"]
-
-# 안분 정확도가 실측으로 보장되는 상한 (위 docstring 격자 참조).
-EXACT_ALLOCATION_MAX = 10**13
 
 
 def _exact_half_up(num: int, den: int) -> int:
@@ -106,14 +105,12 @@ def test_partial_disposal_path_closes_at_large_amounts(fn, cost):
         assert rows[-1].accumulated == residual_basis - memo
 
 
-# ── (2) 안분 정확도 — float vs 정수 정확연산 ──────────────────────────────
+# ── (2) 안분 정확도 — 운영 안분 vs 정수 정확연산 ──────────────────────────────
 @pytest.mark.parametrize("monthly_fn", [monthly.sl_monthly, monthly.db_monthly],
                          ids=["정액", "정률"])
-@pytest.mark.parametrize("cost", [m for m in MAGNITUDES if m <= EXACT_ALLOCATION_MAX],
-                         ids=[i for i, m in zip(_MAG_IDS, MAGNITUDES)
-                              if m <= EXACT_ALLOCATION_MAX])
+@pytest.mark.parametrize("cost", MAGNITUDES, ids=_MAG_IDS)
 def test_partial_disposal_allocation_matches_exact_integer_arithmetic(monthly_fn, cost):
-    """`round_half_up(prev.acc × 양도액 / 원가)`가 정수 정확 4사5입과 일치하는가.
+    """운영 안분 `disposal.disposal_split`의 양도 누계가 정수 정확 4사5입과 일치하는가.
 
     닫힘 등식(위 (1))은 이 오차를 구조적으로 탐지하지 못한다(양도분 장부가가 차감
     정의라 1원 틀려도 총합은 맞는다). 그래서 안분값 자체를 직접 대조한다.
@@ -128,6 +125,6 @@ def test_partial_disposal_allocation_matches_exact_integer_arithmetic(monthly_fn
             disposal_amount = cost // k
             for d in range(1, len(base)):
                 acc = base[d].acc
-                assert round_half_up(acc * disposal_amount / cost) == \
+                assert disposal.disposal_split(cost, acc, cost - acc, disposal_amount)[1] == \
                     _exact_half_up(acc * disposal_amount, cost), \
                     f"안분 불일치 cost={cost} life={life} 양도=c/{k} 경과월={d}"

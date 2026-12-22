@@ -26,8 +26,9 @@ def main(argv=None) -> int:
 
 def _main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="depverify",
-                                description="더존 고정자산관리대장 감가상각 일괄 검증")
-    p.add_argument("xlsx", help="고정자산관리대장 xlsx 경로")
+                                description="고정자산 대장 감가상각 일괄 검증 — 더존 고정자산관리대장 또는 "
+                                            "표준 입력 양식(빈 양식: python -m depverify.standard_form 양식.xlsx)")
+    p.add_argument("xlsx", help="더존 고정자산관리대장 또는 표준 입력 양식 xlsx 경로 (머리글로 알아본다)")
     p.add_argument("--fy", type=int, help="검증 대상 회계연도 (생략 시 파일명 _YYYY1231에서 추정)")
     p.add_argument("--fye", type=int, default=12, help="결산월 (기본 12)")
     p.add_argument("--sheet", help="시트 이름 또는 인덱스 (기본 첫 시트 — 대장 시트가 여럿이면 필수)")

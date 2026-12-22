@@ -4,7 +4,6 @@
 도구의 지위(감사인 판단을 대체하지 않음)가 산출물에 동행해야 한다. 둘 다 없던 것을
 2026-08-22에 신설했고, 이 파일이 다시 빠지는 것을 막는다.
 """
-import os
 
 import pytest
 from openpyxl import load_workbook

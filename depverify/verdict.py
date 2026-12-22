@@ -1,9 +1,7 @@
 """자산별 판정 엔진 — verify_ledger.compare()의 비교 의미론을 판정 4분류로 일반화.
 
-입력 단위는 익명 자산 dict(ledger_a 골든 픽스처와 동일 스키마 + 선택 필드):
-  필수: fy, intang, cost, life, acq_y, acq_m, disposed, exp_dep, exp_acc, exp_bk, prev_acc
-  선택: disp_y/disp_m(양도 시), method("정액법"|"정률법", 기본 정액법),
-        asset_id/asset_name(보고서 식별용), fye(결산월, 기본 12)
+입력 단위는 표준 자산 레코드(depverify/record.py). 대장 표시 방식은 어댑터(리더)가 이미 표준 뜻으로
+환산해 넘긴다 — 이 모듈에는 대장 종류별 규약이 없다(입력 일반화 2단계).
 
 판정:
   일치     — 당기상각·누계·장부가 1원 일치
@@ -13,11 +11,12 @@
   차이     — 불일치 (Δ당기상각/Δ누계/Δ장부 부호·금액 보고)
   검증불능 — 재계산 자체가 불가. 사유 코드:
              가드발동(엔진 입력 가드 ValueError 원문), 스코프외-상각방법,
-             필드결손(리더에서 분류), 스코프외-당기증가조합(리더에서 분류)
+             필드결손(리더에서 분류), 스코프외-당기증가조합(리더에서 분류),
+             누계연결불일치(전기말누계 + 당기상각 ≠ 당기말누계 — 나머지가 맞아도 일치가 아니다)
 
-비교 의미론(더존 대장 특성, verify_ledger에서 실측 검증됨):
-  - 무형(직접상각): 당기말상각누계액 열은 당기상각만 표시 → 당기상각과 대조
-  - 전액양도: 대장 장부가액=0(자산 제거) → 누계는 양도 시점 누계와, 장부가는 0과 대조
+비교 의미론(표준 레코드 뜻 — 무형·유형 공통):
+  - 누계는 진짜 누계와, 장부가는 장부가와 대조한다
+  - 전액양도: 장부가액=0(자산 제거) → 누계는 양도 시점 누계와, 장부가는 0과 대조
   - 스케줄에 FY 행 없음(상각 종료 후 등): 계속 보유 자산은 비망 1,000 유지
     (당기 0/누계 취득가-1,000/장부 1,000, B사 대장 실측), 그 외는 0이어야 일치
 """
@@ -66,6 +65,30 @@ def _succession_schedule(a: dict, merger: tuple, declining: bool, fye: int):
 
 
 def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
+    """자산 1건 판정 — 재계산 대조(`_compare`)를 통과한 행은 전기말누계의 연결까지 확인한다.
+
+    재계산은 취득부터 독립으로 하므로 대장의 전기말상각누계액을 쓰지 않는다. 대조 대상(당기상각·누계·
+    장부가)만 맞으면 전기말누계에 무엇이 적혀 있어도 '일치'였다(평가 2026-12-23, INC-29).
+    전기말누계 + 당기상각 = 당기말누계는 양도 행까지 성립한다(A사 3개년 99건 위반 0).
+    '차이'는 덮지 않는다 — 이미 예외이고 Δ 금액이 더 쓸모 있다. 합병연도 승계자산은 소멸법인 최종기분이
+    사이에 있어 식이 성립하지 않으며, `_merger_prior`가 전기말누계를 기초로 써서 이미 대조한다.
+    """
+    v = _compare(a, tolerance)
+    merger = a.get("merger")
+    if v.status not in ("일치", "허용차") or (merger and a["fy"] == merger[0]):
+        return v
+    gap = a["prev_acc"] + a["exp_dep"] - a["exp_acc"]
+    if gap == 0:
+        return v
+    if abs(gap) > tolerance:
+        return Verdict("검증불능", reason=f"누계연결불일치(전기말누계 {a['prev_acc']:,} + 당기상각 {a['exp_dep']:,}"
+                                       f" − 당기말누계 {a['exp_acc']:,} = {gap:+,})")
+    note = f"전기말누계 연결 차이 {gap:+,}원(설정 ±{tolerance:,}원)"
+    return Verdict("허용차", d_dep=v.d_dep, d_acc=v.d_acc, d_bk=v.d_bk,
+                   note=f"{v.note} · {note}" if v.note else note)
+
+
+def _compare(a: dict, tolerance: int = 0) -> Verdict:
     """익명 자산 dict 1건을 vcore 재계산과 대조해 판정한다.
 
     tolerance: 감사인이 설정한 허용 오차(원, 기본 0 = 원단위 완전일치).
@@ -78,7 +101,11 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
     fy, cost, life = a["fy"], a["cost"], a["life"]
     intang, disposed = a["intang"], a["disposed"]
     fye = a.get("fye", 12)
-    declining = (method == "정률법") and not intang    # 무형은 정액(별표4, 개발비만 1/n)
+    if intang and method == "정률법":
+        # 무형은 정액(별표4, 개발비만 1/n)뿐이다. 종전엔 말없이 정액으로 재계산해 '일치'를 냈다 —
+        # 적힌 방법과 다른 방법으로 계산한 결과를 일치라고 하지 않는다.
+        return Verdict("검증불능", reason="무형정률법(무형자산은 정액법만 가능 — 상각방법 또는 자산구분 확인)")
+    declining = method == "정률법"
     # 개발비(시행령 §26①6)는 별표4가 아니라 취득가액 ÷ 신고내용연수의 경과월수 비례다.
     # 계정과목으로만 가린다 — 자산명의 '개발'은 소프트웨어 등 다른 무형에도 흔하다.
     # 판정은 reader.is_development_cost 한 곳(무형 사전과 같은 정규화 키, 감사 M3).
@@ -88,11 +115,21 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
     if merger and (disposed or development_cost):
         return Verdict("검증불능", reason="스코프외-합병승계 자산의 " + ("양도" if disposed else "개발비")
                        + "(재계산 규칙 미확립)")
+    if merger and intang and fy == merger[0]:
+        # 합병연도 무형: 승계 누계에 소멸법인 최종기분이 들어가는데, 더존이 무형 누계 칸(당기분)에 그 몫을
+        # 싣는지 실측 앵커가 0건이다(합병 실측 5건은 전부 유형 정률). 종전엔 '당기분 = 존속법인분'으로
+        # 가정해 대조했다 — 근거 없는 가정이라 멈춘다. 다음 해부터는 대장 전기말누계가 기초라 대조한다.
+        return Verdict("검증불능", reason="스코프외-합병승계 자산의 무형 합병연도(재계산 규칙 미확립)")
     if merger and merger < (a["acq_y"], a["acq_m"]):
         # 승계자산은 소멸법인이 등기 전에 취득한 자산이다. 등기월이 취득월보다 앞서면 입력 오류인데,
         # 그대로 두면 '합병 다음 해' 경로로 빠져 12개월 이중상각이 다시 '일치'가 된다(INC-23 재발).
         return Verdict("검증불능", reason=f"가드발동: 합병 등기월({merger[0]}-{merger[1]:02d})이 취득월"
                        f"({a['acq_y']}-{a['acq_m']:02d})보다 앞섭니다 — --merger-registration 확인")
+
+    if disposed and (a["disp_y"], a["disp_m"]) > (fy, fye):
+        # 결산일 뒤의 처분은 당기 대장에서 아직 보유다. 그대로 두면 장부가 전액이 '차이'로 떠 원인을 가린다.
+        return Verdict("검증불능", reason=f"가드발동: 처분({a['disp_y']}-{a['disp_m']:02d})이 검증 회계연도 FY{fy} "
+                                       f"종료 뒤입니다 — 처분일 또는 --fy·--fye 확인")
 
     try:
         if merger:
@@ -117,18 +154,11 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
         # 등기월 = 결산월 — 그해는 소멸법인이 전부 상각, 존속법인 당기 0. 누계는 승계분 그대로.
         prior = _merger_prior(a, merger, declining, fye)
         d_dep, d_bk = -exp_dep, (cost - prior) - exp_bk
-        d_acc = -exp_acc if intang else prior - exp_acc
+        d_acc = prior - exp_acc
     elif cur is None:
-        # 상각 종료 후 계속 보유: 더존은 비망 1,000 유지 표시 (B사 대장 실측,
-        # 정액·정률 동일) — 당기 0 / 누계 취득가-1,000 / 장부 1,000
-        if (not disposed and not intang
-                and exp_dep == 0 and exp_acc == cost - 1000 and exp_bk == 1000):
-            return Verdict("일치")
-        # 무형(직접상각)의 같은 패턴: 누계 열은 당기분만 표시하므로 0, 장부는 비망 1,000,
-        # 전기말누계가 취득원가-1,000 (B사 대장 '개발비' 실측 — 기초가액 1,000이
-        # 비망가임을 확인하는 조건). [[douzone-column-semantics]]
-        if (not disposed and intang and exp_dep == 0 and exp_acc == 0
-                and exp_bk == 1000 and a["prev_acc"] == cost - 1000):
+        # 상각 종료 후 계속 보유: 비망 1,000 유지 — 당기 0 / 누계 취득가-1,000 / 장부 1,000
+        # (B사 대장 실측, 정액·정률·무형 동일. 무형은 어댑터가 누계를 전기말누계+당기분으로 환산해 둔다)
+        if not disposed and exp_dep == 0 and exp_acc == cost - 1000 and exp_bk == 1000:
             return Verdict("일치")
         if disposed:
             # 상각완료(또는 전기) 후 양도. 아래 식 `d_bk = cost - exp_bk`는 "장부가액이
@@ -142,9 +172,8 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
             # 상각 종료 후 보유인데 위의 비망 표시가 아니다 — 기대값은 당기 0 / 누계 취득가−1,000 /
             # 장부 1,000. 종전 식(`cost - exp_bk`)은 "장부가 = 취득원가"일 때만 0이 되어, 내용연수가
             # 지나도록 한 번도 상각하지 않은 자산(0 / 0 / 원가)이 '일치'로 나왔다(평가 2026-11-10).
-            # 무형(직접상각)은 누계열이 당기분만 표시하므로 전기말누계와 합쳐서 본다.
             d_dep, d_bk = -exp_dep, 1000 - exp_bk
-            d_acc = (cost - 1000) - (a["prev_acc"] + exp_acc if intang else exp_acc)
+            d_acc = (cost - 1000) - exp_acc
         elif sch and fy < sch[0].fiscal_year:
             # 취득이 검증 회계연도 뒤다. 그 해 대장에 있을 수 없는 행이고, 실제로는 --fy·--fye를
             # 잘못 준 경우가 대부분이다. 종전엔 0 / 0 / 원가면 '일치'라 틀린 연도 지정이 통과로 보였다.
@@ -154,21 +183,12 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
         else:
             d_dep, d_acc, d_bk = -exp_dep, -exp_acc, cost - exp_bk
     else:
-        if disposed and intang:
-            # 무형 양도. 아래 양도 환산식 `cost - exp_acc`는 누계열이 **실제 누계**인
-            # 간접법(유형) 전제다. 무형은 직접상각이라 누계열이 당기분만 표시하므로
-            # 2차연도 이후 무형 양도는 항상 '차이'가 된다(감사 G7 재현: 소프트웨어
-            # 12,000,000/5년/2022-01, 2024-06 양도 → Δ장부 −4,800,000. 같은 수치가
-            # 유형이면 '일치'). 무형 양도 실측 앵커는 0건이다.
-            return Verdict("검증불능",
-                           reason="비교식미확립(무형 양도 — 직접상각 누계열 × 양도 환산식, 실측 앵커 0건)")
         d_dep = cur.depreciation - exp_dep
         # 전액양도: 대장 장부가액은 0(자산 제거, A사 FY2025 양도 11건 실측) — 0과 직접 대조한다.
         # 종전 식 `cur.book_value - (cost - exp_acc)`는 누계 차이의 부호 반전이라 장부가 열을
         # 전혀 읽지 않았다: 양도 행 장부가에 무엇이 적혀 있어도 누계만 맞으면 '일치'였다.
         d_bk = -exp_bk if disposed else cur.book_value - exp_bk
-        # 직접상각(무형): 누계열 = 당기상각만 표시. 간접(유형): 실제 누계
-        d_acc = (cur.depreciation if intang else cur.accumulated) - exp_acc
+        d_acc = cur.accumulated - exp_acc
 
     if d_dep == 0 and d_acc == 0 and d_bk == 0:
         return Verdict("일치")

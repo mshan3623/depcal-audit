@@ -95,6 +95,26 @@ def test_uploaded_file_and_wrong_year(page, tmp_path):
     assert shown["ok"] is False and "회계연도·결산월 확인" in reasons and "--fy" not in reasons
 
 
+def test_standard_form_link_and_upload_match_command_line(page, tmp_path):
+    """표준 입력 양식 링크가 빈 양식을 주고, 옮겨 적은 양식을 올리면 명령줄과 같은 판정이 나온다(다-4 3단계)."""
+    import openpyxl
+    from depverify import api
+    from depverify.standard_form import DATA_SHEET, is_standard_form
+    from tests_vector.test_standard_form import _row, _write_form
+    href = page.get_attribute("#template", "href")
+    blank = openpyxl.load_workbook(os.path.join(SITE, href))
+    assert is_standard_form([c.value for c in blank[DATA_SHEET][1]])
+
+    path = _write_form(tmp_path, [_row(), _row(asset_name="의자", exp_dep=2_500_000)])
+    page.set_input_files("#file", path)
+    page.wait_for_selector("#step-options:not([hidden])")
+    assert page.input_value("#fy") == "2025"
+    shown = _run(page)
+    expected = api.run(path, 2025).to_dict()
+    assert shown["counts"] == expected["counts"] == {"일치": 1, "허용차": 0, "차이": 1, "검증불능": 0}
+    assert shown["rows"] == expected["rows"]
+
+
 def test_non_ledger_file_is_explained(page, tmp_path):
     import openpyxl
     wb = openpyxl.Workbook()
@@ -165,3 +185,23 @@ def test_tolerance_and_merger_inputs_reach_the_engine(page):
     assert "승계자산 접두" in page.inner_text("#run-error") and "--" not in page.inner_text("#run-error")
     page.fill("#merger-month", "")
     page.fill("#merger-prefix", "")
+
+
+@pytest.mark.parametrize("blocked", ["**/wheels/**", "**/pyodide.asm*"])
+@pytest.mark.parametrize("wait_first", [True, False])
+def test_engine_load_failure_is_not_an_endless_wait(page, site, blocked, wait_first):
+    """엔진을 못 불러왔으면 파일을 올려도 오류 안내가 남는다 — 종전엔 '불러오는 중'에 멈췄다(평가 2026-12-23)."""
+    context = page.context.browser.new_context()
+    try:
+        pg = context.new_page()
+        context.route(blocked, lambda r: r.abort())
+        pg.goto(site + "/index.html")
+        if wait_first:
+            pg.wait_for_selector("#file-error:not([hidden])", timeout=60_000)
+        pg.click("#sample")
+        pg.wait_for_selector("#file-error:not([hidden])", timeout=60_000)
+        pg.wait_for_timeout(500)
+        assert "계산 엔진을 불러오지 못했습니다" in pg.inner_text("#file-error")
+        assert pg.inner_text("#engine") == "" and pg.is_hidden("#step-options")
+    finally:
+        context.close()

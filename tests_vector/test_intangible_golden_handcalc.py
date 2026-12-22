@@ -9,6 +9,8 @@
 '다르다'. 이 차이가 무형이 별표4를 쓰는지 검증하는 리트머스다(4·5·10년은 별표4=1/n이라
 무차이라 못 잡음). 종료해에 비망가 1,000 강제.
 """
+import pytest
+
 from vcore import intangible
 from vcore.monthly_schedule import monthly_schedule
 
@@ -253,9 +255,6 @@ GOLDEN_INTANG_9Y = [
     (2034, 12, 11_199_000, 99_999_000,      1_000),   # 종료해(비망가 강제)
 ]
 _GOLDEN_BY_LIFE = {3: GOLDEN_INTANG_3Y, 7: GOLDEN_INTANG_7Y, 9: GOLDEN_INTANG_9Y}
-
-
-import pytest
 
 
 @pytest.mark.parametrize("life", [3, 7, 9])

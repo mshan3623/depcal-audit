@@ -1,5 +1,4 @@
 """감사 2026-09-23 트랜치 T5 — 하위 결함 중 운영 경로에서 실제로 도달하는 것들의 회귀 가드."""
-import json
 
 import openpyxl
 import pytest

@@ -29,6 +29,9 @@ import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.worksheet.page import PageMargins
 
+from vcore import disposal
+from vcore.monthly_schedule import monthly_events
+
 
 def _format_calc_method(raw_method: str) -> str:
     """계산방법 문자열을 가독성 좋게 변환"""
@@ -55,9 +58,6 @@ def _format_calc_method(raw_method: str) -> str:
     if "(" in cleaned and not cleaned.endswith(")"):
         cleaned += ")"
     return cleaned.strip()
-
-from vcore import disposal
-from vcore.monthly_schedule import monthly_events
 
 
 def neutralize_formulas(wb) -> None:

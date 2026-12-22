@@ -358,7 +358,7 @@ def display_summary(info: dict):
 
     # 자본적지출 정보 먼저 표시
     if info.get('increase_date'):
-        print(f"\n[자본적지출]")
+        print("\n[자본적지출]")
         print(f"증가일자:         {info['increase_date']}")
         print(f"증가금액:         {info['increase_amount']:,}원")
 
@@ -367,7 +367,7 @@ def display_summary(info: dict):
         # 금액 None이 전부양도의 유일한 표현이다. 비율로 가리면 99.995% 이상 부분양도가
         # 반올림되어 "전체양도 100%"로 찍혔다(계산은 부분양도).
         disposal_type = "전체양도" if info['disposal_amount'] is None else "부분양도"
-        print(f"\n[처분 정보]")
+        print("\n[처분 정보]")
         print(f"처분일자:         {info['disposal_date']}")
         print(f"처분유형:         {disposal_type}")
         if info.get('disposal_ratio'):

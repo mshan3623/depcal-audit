@@ -64,7 +64,7 @@ def test_full_disposal_stops_at_disposal_month():
 def _dev(**over):
     a = {"fy": 2027, "intang": True, "cost": COST, "life": 3, "acq_y": 2026, "acq_m": 1,
          "disposed": False, "method": "정액법", "account": "개발비",
-         "exp_dep": 33_333_333, "exp_acc": 33_333_333, "exp_bk": 33_333_334,
+         "exp_dep": 33_333_333, "exp_acc": 66_666_666, "exp_bk": 33_333_334,   # 표준 뜻: 진짜 누계
          "prev_acc": 33_333_333}
     a.update(over)
     return a
@@ -76,7 +76,7 @@ def test_depverify_matches_development_cost_by_statute():
 
 def test_depverify_flags_byeolpyo4_valued_development_cost():
     """대장이 별표4(0.333)로 계산한 개발비 → 문언상 상각범위액과 차이."""
-    v = verify_asset(_dev(exp_dep=33_300_000, exp_acc=33_300_000, exp_bk=33_400_000,
+    v = verify_asset(_dev(exp_dep=33_300_000, exp_acc=66_600_000, exp_bk=33_400_000,
                           prev_acc=33_300_000))
     assert v.status == "차이"
 

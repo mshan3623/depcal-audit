@@ -18,6 +18,7 @@
 import json
 import os
 
+from depverify.reader import douzone_to_standard
 from depverify.verdict import verify_all, verify_asset
 
 _FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -25,8 +26,12 @@ _FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 
 def _fixtures():
+    """더존 원문 픽스처를 어댑터 환산(더존 표시 → 표준 레코드 뜻)까지 거쳐 돌려준다."""
     with open(_FIXTURES, encoding="utf-8") as f:
-        return json.load(f)
+        assets = json.load(f)
+    for a in assets:
+        assert douzone_to_standard(a) is None
+    return assets
 
 
 def test_all_assets_match_douzone():
@@ -65,12 +70,14 @@ def test_intangible_cost_reconstruction_anchor():
 
 
 def test_intangible_fully_amortized_held_at_memo():
-    """무형 직접상각 완료 후 계속 보유 — 당기 0 / 누계열 0 / 장부 1,000 (B사 실측).
+    """무형 직접상각 완료 후 계속 보유 — 대장 원문 당기 0 / 누계열 0 / 장부 1,000 (B사 실측).
 
-    유형의 비망 유지 규칙(누계열=취득가-1,000)과 열 의미가 달라 별도 분기가 필요하다.
+    더존 무형 누계 칸은 당기분이라 0이다. 어댑터가 전기말누계를 더해 표준 뜻(취득가−1,000)으로
+    환산하므로 판정은 유형의 비망 유지 규칙과 같은 분기를 탄다.
     """
     a = next(x for x in _fixtures()
              if x["intang"] and x["exp_dep"] == 0)
-    assert (a["exp_acc"], a["exp_bk"]) == (0, 1000)
+    assert (a["exp_acc_ledger"], a["exp_bk"]) == (0, 1000)
+    assert a["exp_acc"] == a["cost"] - 1000
     assert a["prev_acc"] == a["cost"] - 1000
     assert verify_asset(a).status == "일치"

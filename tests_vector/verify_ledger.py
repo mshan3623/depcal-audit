@@ -23,8 +23,8 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from vcore.disposal import schedule_full_disposal
-from vcore.straight_line import schedule
+from vcore.disposal import schedule_full_disposal  # noqa: E402 — sys.path 삽입 뒤
+from vcore.straight_line import schedule  # noqa: E402
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_FY = 2022

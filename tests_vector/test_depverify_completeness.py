@@ -9,7 +9,7 @@
 import openpyxl
 import pytest
 
-from depverify.reader import read_ledger
+from depverify.reader import douzone_to_standard, read_ledger
 from depverify.verdict import verify_asset
 
 _COLUMNS = ["계정과목", "Code.1", "자산명", "취득일자", "기초가액", "전기말상각누계액",
@@ -261,14 +261,19 @@ def _sold(**over):
 
 
 def test_intangible_disposal_is_unverifiable_not_a_difference():
-    """무형 양도는 항상 '차이'였다 — 양도 환산식이 간접법(유형) 전제이기 때문.
+    """더존 무형 양도는 항상 '차이'였다 — 누계 칸이 당기분이라 양도 환산식(진짜 누계 전제)과 어긋난다.
 
-    같은 수치가 유형이면 '일치'가 난다. 사유가 틀린 경보는 감사인 시간을 태운다.
-    실측 앵커 0건이므로 비교식을 세울 수 없다고 정직하게 말한다.
+    더존이 무형 양도 행에 무엇을 싣는지 실측 앵커 0건이므로 비교식을 세울 수 없다고 정직하게 말한다.
+    2단계부터 이 판단은 대장 표시의 문제라 판정이 아니라 더존 어댑터가 한다.
     """
-    v = verify_asset(_sold(intang=True, exp_acc=1_200_000))
-    assert v.status == "검증불능"
-    assert "비교식미확립" in v.reason and "무형 양도" in v.reason
+    a = _sold(intang=True, exp_acc=1_200_000)
+    why = douzone_to_standard(a)
+    assert "비교식미확립" in why and "무형 양도" in why
+
+
+def test_intangible_disposal_in_standard_meaning_verifies():
+    """표준 뜻(누계 = 양도 시점 진짜 누계)으로 담긴 무형 양도는 유형과 같은 식으로 판정된다."""
+    assert verify_asset(_sold(intang=True)).status == "일치"
 
 
 def test_tangible_disposal_still_verifies():

@@ -20,11 +20,41 @@ from depverify.provenance import collect
 from depverify.reader import (DOUZONE_COLUMNS, REQUIRED_COLUMNS, ControlTotal, other_ledger_sheets,
                               read_ledger, tag_merger_succession)
 from depverify.report import _HEADERS, _rows, DISCLAIMER, summary_text, write_xlsx
+from depverify.standard_form import FORM_NAME, is_standard_form, read_standard, standard_sheets
 from depverify.verdict import RunResult, verify_all
 
 
 class UsageError(ValueError):
     """입력·지정이 잘못돼 검증을 시작할 수 없다 — 명령줄 종료코드 2, 화면에서는 입력 오류."""
+
+
+DOUZONE_FORM = "더존 고정자산관리대장"
+
+
+def _form_of(headers, mapping: Optional[dict]) -> Optional[str]:
+    """시트 머리글로 양식을 가른다 — 더존 / 표준 입력 양식 / 어느 쪽도 아님(None).
+
+    두 양식의 머리글은 서로 겹치지 않는 열을 가지므로 추정이 아니다. 둘 다로 읽히면 고르지 않는다.
+    """
+    headers = {str(h) for h in headers}
+    cols = {**DOUZONE_COLUMNS, **(mapping or {})}
+    douzone = all(cols[k] in headers for k in REQUIRED_COLUMNS)
+    standard = is_standard_form(headers)
+    if douzone and standard:
+        raise UsageError(f"머리글이 {DOUZONE_FORM}와 {FORM_NAME} 둘 다로 읽힙니다 — 한 가지 양식만 쓰세요")
+    if standard and mapping:
+        raise UsageError(f"--mapping은 {DOUZONE_FORM}에만 씁니다 — {FORM_NAME}은 머리글을 그대로 두세요")
+    return DOUZONE_FORM if douzone else FORM_NAME if standard else None
+
+
+def _other_sheets(path: str, chosen, mapping: Optional[dict]) -> List[str]:
+    """검증 대상 말고 대장 모양(더존 또는 표준 입력 양식)인 시트 — 통합문서 순서대로."""
+    douzone = set(other_ledger_sheets(path, chosen, mapping))
+    standard = set(standard_sheets(path))
+    with pd.ExcelFile(path) as xl:
+        names = xl.sheet_names
+    name = names[chosen] if isinstance(chosen, int) else chosen
+    return [n for n in names if n != name and (n in douzone or n in standard)]
 
 
 def infer_fy(path: str) -> Optional[int]:
@@ -79,9 +109,12 @@ def inspect(path: str, mapping: Optional[dict] = None) -> dict:
         sheets = []
         for name in xl.sheet_names:
             headers = [str(c) for c in pd.read_excel(xl, sheet_name=name, nrows=0).columns]
-            missing_keys = [k for k in REQUIRED_COLUMNS if cols[k] not in headers]
+            form = _form_of(headers, mapping)
+            # 빠진 열 목록은 더존 열 지정 화면의 재료다 — 표준 입력 양식 시트는 빠진 것이 없다
+            missing_keys = [] if form == FORM_NAME else [k for k in REQUIRED_COLUMNS if cols[k] not in headers]
             sheets.append({"name": name, "headers": headers, "missing_keys": missing_keys,
-                           "missing": [cols[k] for k in missing_keys], "is_ledger": not missing_keys})
+                           "missing": [cols[k] for k in missing_keys], "is_ledger": form is not None,
+                           "form": form})
     return {"file": os.path.basename(path), "inferred_fy": infer_fy(path), "sheets": sheets,
             "columns": cols, "required": list(REQUIRED_COLUMNS),
             "purpose": {k: v.split(" — ")[0] for k, v in REQUIRED_COLUMNS.items()}}
@@ -153,20 +186,27 @@ def run(path: str, fy: int, fye: int = 12, sheet=None, mapping: Optional[dict] =
     sheet — 이름 또는 순번. None이면 첫 시트인데, 대장 모양 시트가 더 있으면 거부한다.
     merger — 합병 등기 (연, 월). `merger_prefix`로 시작하는 자산명만 승계자산으로 본다.
     """
+    if not 1 <= fye <= 12:
+        raise UsageError(f"--fye는 1~12여야 합니다 ({fye})")
     if tolerance < 0:
         raise UsageError("--tolerance는 0 이상이어야 합니다")
     if (merger is None) != (not merger_prefix):
         raise UsageError("--merger-registration과 --merger-prefix는 함께 지정하세요")
     chosen = 0 if sheet is None else sheet
     try:
-        assets, unreadable, structural, control = read_ledger(path, fy, fye=fye, mapping=mapping,
-                                                              sheet=chosen)
+        # 양식은 머리글로 가른다. 어느 쪽도 아니면 더존 리더가 빠진 열을 이유와 함께 알린다.
+        form = _form_of(pd.read_excel(path, sheet_name=chosen, nrows=0).columns, mapping) or DOUZONE_FORM
+        if form == FORM_NAME:
+            assets, unreadable, structural, control = read_standard(path, fy, fye=fye, sheet=chosen)
+        else:
+            assets, unreadable, structural, control = read_ledger(path, fy, fye=fye, mapping=mapping,
+                                                                  sheet=chosen)
     except (FileNotFoundError, ValueError) as e:
         raise UsageError(str(e))
 
     # 한 실행은 한 시트만 검증한다. 대장 시트가 더 있는데 말없이 첫 시트만 보고 "전 자산 일치"라고
     # 하면 나머지 시트가 흔적 없이 빠진다 — 고르게 하고, 고른 뒤에도 남은 시트를 적는다.
-    others = other_ledger_sheets(path, chosen, mapping)
+    others = _other_sheets(path, chosen, mapping)
     if others and sheet is None:
         raise UsageError(f"통합문서에 대장 시트가 더 있습니다: {others} — 한 번에 한 시트만 검증합니다. "
                          f"--sheet로 시트를 지정해 시트마다 따로 실행하세요")
@@ -181,6 +221,9 @@ def run(path: str, fy: int, fye: int = 12, sheet=None, mapping: Optional[dict] =
     result = verify_all(assets, structural_skips=structural, unreadable=unreadable, tolerance=tolerance)
     # 출처 정보는 판정 직후 수집한다 — 보고서와 요약이 같은 값을 쓴다.
     meta = collect(path, fy, fye, tolerance, sheet=chosen, mapping_path=mapping_path)
+    meta["대장 형식"] = form                # 같은 판정 규칙이라도 어느 어댑터가 읽었는지는 재현에 필요하다
+    if form == FORM_NAME:
+        meta["컬럼 매핑"] = f"해당 없음 — {FORM_NAME}(열 고정)"
     if mapping and not mapping_path:
         # 화면에서 맞춘 열 — 파일이 없으니 내용 자체를 적는다(같은 대장도 매핑에 따라 판정이 달라진다)
         meta["컬럼 매핑"] = "화면 지정: " + ", ".join(f"{DOUZONE_COLUMNS[k]} ← {v}" for k, v in sorted(mapping.items()))

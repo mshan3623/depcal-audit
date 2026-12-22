@@ -41,6 +41,7 @@ _RUNTIME_MODULES = [
     "depverify/__init__.py", "depverify/__main__.py", "depverify/reader.py",
     "depverify/report.py", "depverify/verdict.py", "depverify/provenance.py",
     "depverify/compliance.py", "depverify/api.py", "depverify/explain.py",
+    "depverify/record.py", "depverify/standard_form.py",
 ]
 
 

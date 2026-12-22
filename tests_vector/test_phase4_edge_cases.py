@@ -5,7 +5,7 @@
 """
 import pytest
 
-from vcore import declining_balance, disposal, straight_line
+from vcore import disposal, straight_line
 from vcore.monthly_schedule import monthly_events
 from vcore.separate_asset import schedule_separate_asset
 

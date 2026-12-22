@@ -12,8 +12,10 @@ Python `round()`는 banker's rounding(x.5 → 짝수)이라 상용 4사5입과 �
 core(dep_tang_engine.py 9곳·dep_intang_engine.py 1곳·depreciation_engine.py 1곳)도
 동일 x.500 결함을 갖고 있었음을 실측으로 확인(banker's→half-up 교체가 core 자체
 회귀 216개에 전혀 영향 없음)하고 함께 교체했다 — FREEZE_NOTICE.md 예외 사유 2번
-(심각한 회계 오류)에 해당. core·vcore 모두 dep_common.round_half_up /
-vcore.projection.round_half_up(동일 정의, 중복 정의)을 사용한다.
+(심각한 회계 오류)에 해당. 당시 core·vcore 모두 dep_common.round_half_up /
+vcore.projection.round_half_up(동일 정의, 중복 정의)을 사용했다. 이후 vcore는 정수
+산술로 옮겨(3.6.0·INC-13) 이 헬퍼의 운영 호출처가 사라져 삭제했다(2026-12-05).
+아래 GOLDEN 값은 그대로 유효하다 — 4사5입 결과는 정수 산술에서도 같다.
 
 주의: 개선계획 문서의 예시("정액 5년 rate 0.2")는 실제로는 x.500을 만들 수 없다
 (cost×0.2가 *.5가 되려면 cost가 정수가 아니어야 함 — 0.2=1/5라 정수 cost에서 분모 5의

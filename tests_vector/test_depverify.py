@@ -10,15 +10,24 @@ import os
 import pytest
 
 import verify_ledger
-from depverify.verdict import Verdict, verify_all, verify_asset
+from depverify.reader import douzone_to_standard
+from depverify.verdict import verify_all, verify_asset
 
 _FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "fixtures", "douzone_golden_a.json")
 
 
 def _fixtures():
+    """더존 원문 그대로의 픽스처 — verify_ledger.compare()는 이 표시 규약으로 대조한다."""
     with open(_FIXTURES, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _standard(a):
+    """판정 입력용 — 어댑터 환산(더존 표시 → 표준 레코드 뜻)을 거친 사본."""
+    a = dict(a)
+    assert douzone_to_standard(a) is None
+    return a
 
 
 # ── 게이트: 기존 하네스와 동일 판정 ─────────────────────────────────────────
@@ -29,7 +38,7 @@ def test_gate_same_verdict_as_verify_ledger():
     assert len(fixtures) >= 99
     for a in fixtures:
         ok, d_dep, d_acc, d_bk, note = verify_ledger.compare(a)
-        v = verify_asset(a)
+        v = verify_asset(_standard(a))
         assert (v.status in ("일치", "허용차")) == ok, f"판정 불일치: {a}"
         if v.status == "차이":
             assert (v.d_dep, v.d_acc, v.d_bk) == (d_dep, d_acc, d_bk)
@@ -39,7 +48,7 @@ def test_gate_same_verdict_as_verify_ledger():
 
 def test_gate_all_fixtures_pass():
     """99건 전건이 일치/허용차 (더존 실측 1원 일치의 파이프라인 재현)."""
-    result = verify_all(_fixtures())
+    result = verify_all([_standard(a) for a in _fixtures()])
     c = result.counts()
     assert c["차이"] == 0 and c["검증불능"] == 0
     assert c["일치"] + c["허용차"] == len(result.items)
@@ -179,7 +188,7 @@ def test_declining_method_supported():
     r = next(x for x in sch if x.fiscal_year == 2024)
     v = verify_asset(_asset(method="정률법", cost=10_000_000, acq_y=2023, acq_m=1,
                             exp_dep=r.depreciation, exp_acc=r.accumulated,
-                            exp_bk=r.book_value, prev_acc=0))
+                            exp_bk=r.book_value, prev_acc=r.accumulated - r.depreciation))
     assert v.status == "일치"
 
 
@@ -273,7 +282,7 @@ def _intangible_b(**over):
     """B사 '무형A솔루션-무형B' 실측 — 반쯤 상각된 직접법 무형자산."""
     row = {"기초가액": 51_666_667, "전기말상각누계액": 48_333_333,
            "전기말장부가액": 51_666_667, "연수": 5, "취득일자": "2023-07-01",
-           "당기상각비범위액": 20_000_000, "당기말상각누계액": 68_333_333,
+           "당기상각비범위액": 20_000_000, "당기말상각누계액": 20_000_000,   # 더존 무형 누계 칸 = 당기분
            "당기말장부가액": 31_666_667}
     row.update(over)
     return _read_row(**row)
@@ -397,7 +406,9 @@ def test_reader_matches_verify_ledger_extraction(fy):
     keys = ("fy", "intang", "cost", "life", "acq_y", "acq_m", "disposed",
             "exp_dep", "exp_acc", "exp_bk", "prev_acc")
     for new_a, old_a in zip(assets, old):
-        assert {k: new_a[k] for k in keys} == {k: old_a[k] for k in keys}
+        # 하네스는 더존 원문을 담는다 — 리더가 환산한 무형 누계는 원문(exp_acc_ledger)으로 맞댄다
+        new = {**new_a, "exp_acc": new_a.get("exp_acc_ledger", new_a["exp_acc"])}
+        assert {k: new[k] for k in keys} == {k: old_a[k] for k in keys}
 
 
 @pytest.mark.parametrize("fy", [2022, 2024, 2025])
@@ -430,9 +441,10 @@ def test_never_depreciated_asset_past_useful_life_is_a_difference(method):
 def test_retained_memorandum_still_matches_and_intangible_needs_full_prior():
     held = dict(cost=10_000_000, acq_y=2015, acq_m=3, exp_dep=0, exp_bk=1000)
     assert verify_asset(_asset(**held, exp_acc=9_999_000, prev_acc=9_999_000)).status == "일치"
-    assert verify_asset(_asset(**held, intang=True, exp_acc=0, prev_acc=9_999_000)).status == "일치"
+    # 무형 — 표준 뜻의 누계(더존 원문 당기분 0 + 전기말누계)
+    assert verify_asset(_asset(**held, intang=True, exp_acc=9_999_000, prev_acc=9_999_000)).status == "일치"
     # 무형: 표시는 비망인데 전기말누계가 모자라면 일치가 아니다
-    v = verify_asset(_asset(**held, intang=True, exp_acc=0, prev_acc=5_000_000))
+    v = verify_asset(_asset(**held, intang=True, exp_acc=5_000_000, prev_acc=5_000_000))
     assert v.status == "차이" and v.d_acc == 4_999_000
 
 

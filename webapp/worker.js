@@ -27,7 +27,10 @@ function put(name, bytes) {
   return path;
 }
 
-const ready = boot().catch((e) => postMessage({ type: "boot-error", message: String(e) }));
+const ready = boot().catch((e) => {
+  py = undefined;                                          // 반쯤 뜬 엔진으로 요청을 받지 않는다
+  postMessage({ type: "boot-error", message: String(e) });
+});
 
 onmessage = async ({ data }) => {
   await ready;

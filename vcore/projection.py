@@ -9,7 +9,6 @@ standard_vector), 임의 결산월은 (취득월 환산 + 연도 라벨 재부�
 shift 불변성(정액·정률 실증 완료)이 이 분리를 정당화한다.
 """
 
-import math
 from dataclasses import dataclass
 from typing import Callable, List
 
@@ -53,12 +52,6 @@ def capped_yearly(book: int, months: int,
     if remaining <= 0:
         return 0
     return min(yearly_fn(book, months), remaining)
-
-
-def round_half_up(x: float) -> int:
-    """상용 4사5입(x.5 → 항상 올림). 내장 round()는 banker's rounding(x.5 → 짝수)이라
-    원단위 처리 사이트(연 상각액·양도 누계 분배)에서 명시적으로 이 함수를 대신 쓴다."""
-    return math.floor(x + 0.5)
 
 
 @dataclass

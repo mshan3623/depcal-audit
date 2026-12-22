@@ -34,15 +34,15 @@ parent_dir = os.path.dirname(current_dir)
 if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
-import openpyxl
+import openpyxl  # noqa: E402 — sys.path 삽입 뒤
 
-from asset_schedule_generator import (
+from asset_schedule_generator import (  # noqa: E402
     AssetInput,
     ExcelGenerator,
     MonthlyScheduleGenerator,
     generate_depreciation_schedule,
 )
-from vcore import capex, declining_balance, disposal, straight_line
+from vcore import capex, declining_balance, disposal, straight_line  # noqa: E402
 
 
 class ScenarioResults:
@@ -64,7 +64,7 @@ class ScenarioResults:
 
     def summary(self):
         print("\n" + "=" * 80)
-        print(f"테스트 결과 요약")
+        print("테스트 결과 요약")
         print("=" * 80)
         print(f"전체: {self.total}개")
         print(f"성공: {len(self.passed)}개")

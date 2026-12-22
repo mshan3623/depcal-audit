@@ -24,6 +24,7 @@ PURE_WHEELS = ["openpyxl==3.1.5", "et_xmlfile==2.0.0"]      # Pyodide 배포본�
 RUNTIME = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
 
 SAMPLE_NAME = "샘플대장_20241231.xlsx"
+TEMPLATE_NAME = "표준입력양식.xlsx"          # 더존 외 대장을 옮겨 적는 빈 양식 (depverify.standard_form)
 SAMPLE_HEADER = ["계정과목", "Code.1", "자산명", "취득일자", "기초가액", "전기말상각누계액",
                  "신규취득및증가", "연수", "상감법", "당기상각비범위액", "당기말상각누계액",
                  "당기말장부가액", "구분", "양도/폐기일"]
@@ -88,8 +89,10 @@ def main() -> int:
     run([sys.executable, "-m", "pip", "download", *PURE_WHEELS, "--no-deps", "-q",
          "--only-binary=:all:", "-d", wheels])
 
-    print("4/5 샘플 대장")
+    print("4/5 샘플 대장 · 표준 입력 양식")
     write_sample(os.path.join(OUT, "sample", SAMPLE_NAME))
+    from depverify.standard_form import write_template
+    write_template(os.path.join(OUT, "sample", TEMPLATE_NAME))
 
     print("5/5 빌드 정보")
     rev = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"],

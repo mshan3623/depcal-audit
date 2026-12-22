@@ -21,6 +21,8 @@ from typing import List, Optional, Tuple
 
 import pandas as pd
 
+from depverify.record import check_record
+
 # 내부 키 → 더존 표준 컬럼명 (A사 대장 실측 레이아웃)
 DOUZONE_COLUMNS = {
     "account": "계정과목",
@@ -472,7 +474,34 @@ def _row_to_asset(row, cols, fy: int, fye: int) -> Tuple[Optional[dict], Optiona
             return None, (ident, f"모호한날짜셀({e})")
         except (KeyError, ValueError, TypeError) as e:
             return None, (ident, f"필드결손(양도일: {e})")
+    why = douzone_to_standard(a)
+    if why is not None:
+        return None, (ident, why)
     return a, None
+
+
+def douzone_to_standard(a: dict) -> Optional[str]:
+    """더존 대장 표시 규약 → 표준 레코드 뜻(record.py). `a`를 제자리에서 고친다. 환산할 수 없으면 검증불능 사유.
+
+    더존은 무형자산(직접상각)의 '당기말상각누계액' 칸에 **당기 상각분만** 싣는다 — 실측 14행(A사 3개년·B사)
+    전부 그 칸 = 당기상각비범위액. 표준 뜻은 진짜 누계이므로 전기말누계를 더한다. 대장 원문은 `exp_acc_ledger`에
+    남겨 보고서가 함께 보여 준다. 두 칸이 다르면 이 규약으로 읽을 수 없는 행이라 환산하지 않고 멈춘다.
+
+    리더 밖에서도 쓴다: 더존 원문 그대로 저장한 골든 픽스처(tests_vector/fixtures/*_douzone_golden.json)를
+    판정에 넣기 전에 같은 환산을 거친다.
+    """
+    if not a["intang"]:
+        return None
+    if a["disposed"]:
+        # 더존이 무형 양도 행의 누계 칸에 무엇을 싣는지(당기분? 양도 시점 누계? 0?) 실측 앵커가 0건이다.
+        # 종전엔 판정(verdict)이 같은 사유로 멈췄다 — 대장 표시의 문제라 어댑터로 옮겼다.
+        return "비교식미확립(무형 양도 — 직접상각 누계열 × 양도 환산식, 실측 앵커 0건)"
+    if a["exp_acc"] != a["exp_dep"]:
+        return (f"표시규약불일치(무형 당기말상각누계액 {a['exp_acc']:,} ≠ 당기상각비범위액 {a['exp_dep']:,}"
+                f" — 더존 직접상각 표시는 두 칸이 같다)")
+    a["exp_acc_ledger"] = a["exp_acc"]
+    a["exp_acc"] = a["prev_acc"] + a["exp_acc"]
+    return None
 
 
 def read_ledger(path: str, fy: int, fye: int = 12,
@@ -501,7 +530,8 @@ def read_ledger(path: str, fy: int, fye: int = 12,
     missing = [f"{cols[k]}({why})" for k, why in REQUIRED_COLUMNS.items()
                if cols[k] not in df.columns]
     if missing:
-        raise ValueError("대장에 필수 컬럼 없음 — 더존 표준 레이아웃이 아니면 --mapping 지정:\n  "
+        raise ValueError("대장에 필수 컬럼 없음 — 더존 표준 레이아웃이 아니면 --mapping 지정"
+                         "(다른 프로그램 대장이면 표준 입력 양식에 옮겨 적으세요):\n  "
                          + "\n  ".join(missing))
 
     assets, unreadable, structural = [], [], 0
@@ -528,6 +558,7 @@ def read_ledger(path: str, fy: int, fye: int = 12,
                 sums[k] += amounts[k]
         a, bad = _row_to_asset(row, cols, fy, fye)
         if a is not None:
+            check_record(a)                # 어댑터 계약 — 어기면 대장 탓이 아니라 코드 결함
             assets.append(a)
         else:
             if amounts is not None:        # 판정은 못 해도 대장이 적은 금액은 보고서에 그대로 싣는다

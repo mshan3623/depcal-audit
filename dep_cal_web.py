@@ -190,7 +190,7 @@ def calculate():
 
         return jsonify({
             'success': True,
-            'message': f'감가상각 스케줄이 생성되었습니다.',
+            'message': '감가상각 스케줄이 생성되었습니다.',
             'filename': safe_filename
         })
 
@@ -203,7 +203,7 @@ def calculate():
             'success': False,
             'error': f'입력값 오류: {str(e)}'
         }), 400
-    except Exception as e:
+    except Exception:
         # 내부 오류 상세는 서버 로그에만 남기고 응답에는 노출하지 않음
         app.logger.exception('계산 중 오류 발생')
         return jsonify({

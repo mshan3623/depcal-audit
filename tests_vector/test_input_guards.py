@@ -22,7 +22,8 @@ def test_partial_disposal_ge_cost_delegates_to_full(declining):
     rows = pfn(cost, life, 2020, 1, 1_500_000, 2022, 6)     # 양도액 > 원가
     full = ffn(cost, life, 2020, 1, 2022, 6)
     assert all(r.depreciation >= 0 for r in rows), "음수 월상각 발생"
-    key = lambda rs: [(r.fiscal_year, r.depreciation, r.accumulated, r.book_value) for r in rs]
+    def key(rs):
+        return [(r.fiscal_year, r.depreciation, r.accumulated, r.book_value) for r in rs]
     assert key(rows) == key(full)
 
 

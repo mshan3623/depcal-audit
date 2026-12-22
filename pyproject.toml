@@ -39,6 +39,11 @@ version = { attr = "vcore.__version__" }
 packages = ["vcore", "depverify"]
 py-modules = ["asset_schedule_generator"]
 
+[tool.ruff]
+# 저장소 전체를 본다(사용처 계층 포함 — INC-05/15/20이 모두 생성기·CLI·웹에서 났다).
+# archive/는 박제본이라 고치지 않으므로 제외. build/ 등은 .gitignore로 이미 빠진다.
+extend-exclude = ["archive"]
+
 [tool.ruff.lint]
 # 실제 결함(문법·미정의 이름·미사용 import)만 게이트로 건다. 스타일 규칙은 넣지 않는다.
 select = ["E4", "E7", "E9", "F"]

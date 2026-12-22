@@ -128,10 +128,13 @@ def test_every_reason_code_in_source_has_a_plain_explanation():
     from depverify.explain import REASONS, explain
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     found = set()
-    for f in ("reader.py", "verdict.py"):
+    for f in ("reader.py", "verdict.py", "standard_form.py"):
         src = open(os.path.join(root, "depverify", f), encoding="utf-8").read()
         for m in re.finditer(r'(?:\(ident, |reason=|return None, None, )\(?f?"([^"]*)"', src):
             found.add(re.split(r"[(:{ ]", m.group(1))[0])
+        # 어댑터 환산(douzone_to_standard)은 사유를 그냥 return한다 — 사유 코드 모양 `코드(…)`만 잡는다
+        for m in re.finditer(r'return \(?f?"([^"\s(]+)\(', src):
+            found.add(m.group(1))
     assert len(found) >= 17, found
     for code in found:
         assert any(code.startswith(k) for k in REASONS), f"설명 없는 사유 코드: {code}"

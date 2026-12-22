@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const worker = new Worker("worker.js", { type: "module" });
 const pending = new Map();
-let seq = 0, engineReady = false, current = null, lastReport = null;
+let seq = 0, engineReady = false, bootError = "", current = null, lastReport = null;
 
 const call = (type, payload) => new Promise((resolve) => {
   const id = ++seq;
@@ -19,8 +19,12 @@ worker.onmessage = ({ data }) => {
     return;
   }
   if (data.type === "boot-error") {
+    bootError = "계산 엔진을 불러오지 못했습니다. 페이지를 새로 고치거나, 브라우저를 최신 버전으로 올리거나, 다른 브라우저(Chrome·Edge)에서 열어 보세요.\n" + data.message;
     $("engine").textContent = "";
-    show("file-error", "계산 엔진을 불러오지 못했습니다. 브라우저를 최신 버전으로 올리거나 다른 브라우저(Chrome·Edge)에서 열어 보세요.\n" + data.message);
+    show("file-error", bootError);
+    // 엔진을 기다리던 요청은 답이 오지 않는다 — 여기서 끝내야 화면이 '불러오는 중'에 멈추지 않는다
+    for (const resolve of pending.values()) resolve({ result: { ok: false, kind: "crash", message: bootError } });
+    pending.clear();
     return;
   }
   const resolve = pending.get(data.id);
@@ -52,6 +56,7 @@ $("sample").addEventListener("click", async () => {
 async function take(file, mapping = null) {
   show("file-error", ""); show("run-error", "");
   $("step-options").hidden = true; $("result").hidden = true; $("mapping").hidden = true;
+  if (bootError) { show("file-error", bootError); return; }
   if (!/\.xlsx$/i.test(file.name)) {
     show("file-error", `「${file.name}」은 .xlsx 파일이 아닙니다. 엑셀에서 '다른 이름으로 저장 → Excel 통합 문서(.xlsx)'로 저장한 뒤 다시 올려 주세요.`);
     return;
@@ -59,7 +64,7 @@ async function take(file, mapping = null) {
   const bytes = await file.arrayBuffer();
   $("engine").textContent = engineReady ? "파일을 읽는 중입니다…" : "계산 엔진을 불러오는 중입니다… (처음 한 번만 시간이 걸립니다)";
   const { result } = await call("inspect", { name: file.name, bytes: bytes.slice(0), mapping });
-  $("engine").textContent = "계산 엔진 준비 완료";
+  $("engine").textContent = engineReady ? "계산 엔진 준비 완료" : "";
   if (!result.ok) { show("file-error", result.message); return; }
   const info = result.value;
   const ledgers = info.sheets.filter((s) => s.is_ledger);
@@ -69,7 +74,7 @@ async function take(file, mapping = null) {
     if (mapping || best.missing.length > info.required.length / 2) {
       show("file-error", "이 파일에서 고정자산관리대장 모양의 시트를 찾지 못했습니다.\n" +
         `시트 「${best.name}」에 없는 열: ${best.missing.join(", ")}\n` +
-        "더존에서 내려받은 대장 원본인지 확인해 주세요.");
+        "더존에서 내려받은 대장 원본인지 확인해 주세요. 다른 프로그램의 대장이면 표준 입력 양식에 옮겨 적어 올리세요.");
       return;
     }
     askMapping(file, info, best);
