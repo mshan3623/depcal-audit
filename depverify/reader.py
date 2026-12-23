@@ -66,6 +66,19 @@ def is_development_cost(account) -> bool:
     return account_key(account) == "개발비"
 
 
+#: 그 밖의 유사 무형자산으로 보는 계정. 소프트웨어·라이선스는 **사용자 결정(2026-12-23)** — 법령·해석이 이 이름을
+#: 직접 정한 것은 찾지 못했다(1994년 해석 법인46012-3393은 소프트웨어를 기구 및 비품으로 봄. 등록부 나-3).
+SIMILAR_INTANGIBLE_ACCOUNTS = {"기타무형자산", "소프트웨어", "라이선스", "라이센스"}
+
+
+def is_similar_intangible(account) -> bool:
+    """그 밖의 유사 무형자산(시행령 §24①2차목, 2025-02-28 신설 — §26①9 1/n) 계정인가.
+
+    목록 밖 계정(프랜차이즈 등)은 별표4로 계산하고 적법성 점검이 확인을 요청한다.
+    """
+    return account_key(account) in SIMILAR_INTANGIBLE_ACCOUNTS
+
+
 SUPPORTED_METHODS = {"정액법", "정률법"}
 
 # 컬럼이 없을 때 **무엇이 불가능해지는지**. 기존에는 8개만 검사해서, 빠진 컬럼이

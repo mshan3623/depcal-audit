@@ -82,8 +82,8 @@ def test_depverify_flags_byeolpyo4_valued_development_cost():
 
 
 def test_depverify_keeps_byeolpyo4_for_other_intangibles():
-    """같은 수치라도 계정과목이 소프트웨어면 별표4 — 1/n 값은 차이."""
-    assert verify_asset(_dev(account="소프트웨어")).status == "차이"
+    """같은 수치라도 계정과목이 프랜차이즈면 별표4 — 1/n 값은 차이."""
+    assert verify_asset(_dev(account="프랜차이즈")).status == "차이"
 
 
 def test_depverify_development_cost_life_over_20_is_unverifiable():

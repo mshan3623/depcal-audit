@@ -23,13 +23,17 @@
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from depverify.reader import is_development_cost
+from depverify.diagnose import likely_cause
+from depverify.reader import is_development_cost, is_similar_intangible
 from vcore.declining_balance import schedule as db_schedule
 from vcore.disposal import (schedule_extinction, schedule_extinction_declining,
                             schedule_full_disposal, schedule_full_disposal_declining)
 from vcore.separate_asset import schedule_merger_succession
 from vcore.intangible import (schedule_development_cost,
-                              schedule_full_disposal_development_cost)
+                              schedule_full_disposal_development_cost,
+                              schedule_full_disposal_similar_intangible,
+                              one_over_n_equals_byeolpyo4, schedule_similar_intangible,
+                              similar_first_fiscal_year)
 from vcore.straight_line import schedule as sl_schedule
 
 
@@ -40,7 +44,7 @@ class Verdict:
     d_acc: int = 0                  # Δ누계
     d_bk: int = 0                   # Δ장부가
     reason: str = ""                # 검증불능 사유 코드
-    note: str = ""                  # 허용차 등 비고
+    note: str = ""                  # 허용차 비고, 차이의 추정 원인
 
 
 def _merger_prior(a: dict, merger: tuple, declining: bool, fye: int) -> int:
@@ -74,6 +78,8 @@ def verify_asset(a: dict, tolerance: int = 0) -> Verdict:
     사이에 있어 식이 성립하지 않으며, `_merger_prior`가 전기말누계를 기초로 써서 이미 대조한다.
     """
     v = _compare(a, tolerance)
+    if v.status == "차이":
+        v.note = likely_cause(a, v.d_dep, v.d_acc)      # 추정일 뿐 판정은 그대로다
     merger = a.get("merger")
     if v.status not in ("일치", "허용차") or (merger and a["fy"] == merger[0]):
         return v
@@ -111,9 +117,15 @@ def _compare(a: dict, tolerance: int = 0) -> Verdict:
     # 판정은 reader.is_development_cost 한 곳(무형 사전과 같은 정규화 키, 감사 M3).
     development_cost = intang and is_development_cost(a.get("account"))
 
+    # 유사 무형자산(§26①9)은 2025-02-28이 속하는 사업연도부터 1/n — 그 전 해는 같은 함수가 별표4로 계산한다.
+    # 합병 승계는 1/n 규칙이 없어 멈추되, 두 방식의 금액이 같은 연수(5년 등)는 별표4 승계 규칙으로 검증한다.
+    similar = intang and is_similar_intangible(a.get("account"))
+
     merger = a.get("merger")
-    if merger and (disposed or development_cost):
-        return Verdict("검증불능", reason="스코프외-합병승계 자산의 " + ("양도" if disposed else "개발비")
+    if merger and (disposed or development_cost or (similar and fy >= similar_first_fiscal_year(fye)
+                                                       and not one_over_n_equals_byeolpyo4(life))):
+        return Verdict("검증불능", reason="스코프외-합병승계 자산의 "
+                       + ("양도" if disposed else "개발비" if development_cost else "유사 무형자산")
                        + "(재계산 규칙 미확립)")
     if merger and intang and fy == merger[0]:
         # 합병연도 무형: 승계 누계에 소멸법인 최종기분이 들어가는데, 더존이 무형 누계 칸(당기분)에 그 몫을
@@ -139,6 +151,11 @@ def _compare(a: dict, tolerance: int = 0) -> Verdict:
                                                           a["disp_y"], a["disp_m"], fye)
         elif development_cost:
             sch = schedule_development_cost(cost, life, a["acq_y"], a["acq_m"], fye)
+        elif similar and disposed:
+            sch = schedule_full_disposal_similar_intangible(cost, life, a["acq_y"], a["acq_m"],
+                                                            a["disp_y"], a["disp_m"], fye)
+        elif similar:
+            sch = schedule_similar_intangible(cost, life, a["acq_y"], a["acq_m"], fye)
         elif disposed:
             fn = schedule_full_disposal_declining if declining else schedule_full_disposal
             sch = fn(cost, life, a["acq_y"], a["acq_m"], a["disp_y"], a["disp_m"], fye)

@@ -15,7 +15,7 @@ from typing import List, Optional, Tuple
 
 import pandas as pd
 
-from depverify.compliance import check_vehicles, summary_lines
+from depverify.compliance import check_all, summary_lines
 from depverify.provenance import collect
 from depverify.reader import (DOUZONE_COLUMNS, REQUIRED_COLUMNS, ControlTotal, other_ledger_sheets,
                               read_ledger, tag_merger_succession)
@@ -235,7 +235,7 @@ def run(path: str, fy: int, fye: int = 12, sheet=None, mapping: Optional[dict] =
 
     # 적법성 점검 — 재계산 대조가 원리적으로 못 잡는 축(대장이 법령에 어긋난 방법을
     # 써도 그 방법대로 맞으면 '일치'가 난다). 판정이 아니라 검토 지원이다.
-    return Run(fy=fy, result=result, meta=meta, control=control, findings=check_vehicles(assets),
+    return Run(fy=fy, result=result, meta=meta, control=control, findings=check_all(assets),
                unchecked=len(unreadable), other_sheets=others, merger=merger,
                merger_prefix=merger_prefix, merger_count=n)
 

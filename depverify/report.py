@@ -9,7 +9,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 
 from asset_schedule_generator import neutralize_formulas
-from depverify.compliance import unchecked_note
+from depverify.compliance import CHECKED, unchecked_note
 from depverify.explain import explain
 from depverify.reader import ControlTotal
 from depverify.verdict import RunResult
@@ -156,6 +156,8 @@ def summary_text(result: RunResult, fy: int, meta: Optional[dict] = None,
                 detail = v.reason if v.status == "검증불능" else \
                     f"Δ당기상각 {v.d_dep:+,} / Δ누계 {v.d_acc:+,} / Δ장부 {v.d_bk:+,}"
                 lines.append(f"    [{v.status}] {who}: {detail}")
+                if v.note:
+                    lines.append(f"       {v.note}")
     elif total == 0:
         lines.append("  ⚠ 읽은 자산이 0건입니다 — 검증한 것이 없습니다(시트·헤더 확인)")
     elif c["허용차"] == 0:
@@ -244,12 +246,15 @@ def write_xlsx(result: RunResult, fy: int, out_path: str,
         for f in findings:
             ws4.append([f.issue, f.asset_name, f.account, f.detail, f.basis])
     else:
-        ws4.append(["업무용승용차 상각 요건", "-", "-", "요건 불일치 후보 없음" + unchecked_note(unchecked),
-                    "법인세법 시행령 §50조의2 ③"])
+        ws4.append(["(전 항목)", "-", "-", "확인할 후보 없음" + unchecked_note(unchecked), "-"])
+    ws4.append([])
+    ws4.append([f"점검한 항목: {CHECKED}"])
     ws4.append([])
     ws4.append(["※ 이 시트는 판정이 아니라 검토 지원입니다. 업무용승용차 해당 여부는 "
                 "「개별소비세법」 §1②3호 승용자동차 여부(화물·승합 9인승↑·경차 제외)와 "
                 "운수업 등 영업용·연구개발용 제외 요건(시행령 §50조의2 ①)으로 감사인이 확정합니다."])
+    ws4.append(["※ 세법 기준 점검입니다. 회계 목적 내용연수를 쓴 자산, 승인받은 내용연수(시행령 §29), 중고자산 "
+                "수정내용연수(§29의2), 조세특례제한법 가속상각이면 오류가 아닐 수 있습니다. 당기 상각비가 0인 자산은 보지 않습니다(업무용승용차 제외)."])
     for w, c in (("A", 26), ("B", 34), ("C", 16), ("D", 60), ("E", 40)):
         ws4.column_dimensions[w].width = c
 
